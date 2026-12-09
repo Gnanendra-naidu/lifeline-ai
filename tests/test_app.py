@@ -231,3 +231,29 @@ def test_supabase_client_insert_and_query_with_mock_client() -> None:
     fetched = repo.list_recent_dispatches(limit=10)
     assert len(fetched) == 1
     assert fetched[0]["dispatch_order"]["dispatch_id"] == order.dispatch_id
+
+
+def test_cors_and_vercel_render_frontend_config() -> None:
+    """Verify CORS allows Vercel origin and frontend defines API_BASE_URL & wake notice."""
+    client = TestClient(app)
+
+    preflight = client.options(
+        "/api/dispatches",
+        headers={
+            "Origin": "https://lifeline-ai-eta-five.vercel.app",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert preflight.status_code == 200
+    allow_origin = preflight.headers.get("access-control-allow-origin")
+    assert allow_origin in {"https://lifeline-ai-eta-five.vercel.app", "*"}
+
+    html = client.get("/").text
+    assert "const API_BASE_URL" in html
+    assert "https://lifeline-ai-api.onrender.com" in html
+    assert "Waking up Render AI backend, please wait up to 50 seconds on first request..." in html
+
+    js = client.get("/static/app.js").text
+    assert 'fetch("/api/' not in js
+    assert "apiFetch(" in js

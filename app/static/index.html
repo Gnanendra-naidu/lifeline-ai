@@ -30,6 +30,10 @@
     </div>
   </header>
 
+  <div class="wakeup-notice" id="wakeupNotice" role="status" aria-live="polite" hidden>
+    Waking up Render AI backend, please wait up to 50 seconds on first request...
+  </div>
+
   <main class="dashboard-shell">
     <!-- Left Column: One-Click Presets & Custom Disaster Request Form -->
     <section class="control-column" aria-label="Scenario Controls and Disaster Request Form">
@@ -390,6 +394,11 @@
     </div>
   </section>
 
+  <script>
+    const API_BASE_URL = window.location.hostname.includes("vercel.app")
+      ? "https://lifeline-ai-api.onrender.com"
+      : "";
+  </script>
   <script src="/static/app.js"></script>
 </body>
 </html>

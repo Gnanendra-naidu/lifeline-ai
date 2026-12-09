@@ -138,6 +138,23 @@ body {
   background: rgba(245, 158, 11, 0.14);
 }
 
+.wakeup-notice {
+  max-width: 1680px;
+  margin: 0.75rem auto 0;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.wakeup-notice[hidden] {
+  display: none;
+}
+
 /* Main Grid */
 .dashboard-shell {
   display: grid;

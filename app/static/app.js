@@ -27,6 +27,40 @@ const AGENT_CATALOG = [
 
 let presetsCache = [];
 let activePresetId = null;
+let slowNoticeCount = 0;
+
+function updateWakeupNotice() {
+  const noticeEl = document.getElementById("wakeupNotice");
+  if (!noticeEl) return;
+  if (slowNoticeCount > 0) {
+    noticeEl.textContent =
+      "Waking up Render AI backend, please wait up to 50 seconds on first request...";
+    noticeEl.hidden = false;
+  } else {
+    noticeEl.hidden = true;
+  }
+}
+
+async function apiFetch(path, options = {}) {
+  const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "";
+  const url = `${baseUrl}${path}`;
+  let triggeredSlowNotice = false;
+  const timerId = window.setTimeout(() => {
+    triggeredSlowNotice = true;
+    slowNoticeCount += 1;
+    updateWakeupNotice();
+  }, 4000);
+
+  try {
+    return await fetch(url, options);
+  } finally {
+    window.clearTimeout(timerId);
+    if (triggeredSlowNotice) {
+      slowNoticeCount = Math.max(0, slowNoticeCount - 1);
+      updateWakeupNotice();
+    }
+  }
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -394,7 +428,7 @@ async function runSwarmStreaming(requestPayload) {
   renderInitialAgentCards("weather_sentinel", completedSteps);
 
   try {
-    const response = await fetch("/api/dispatch/stream", {
+    const response = await apiFetch("/api/dispatch/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestPayload),
@@ -556,7 +590,7 @@ function renderRecentDispatches(payload) {
 
 async function fetchRecentDispatches() {
   try {
-    const res = await fetch("/api/dispatches");
+    const res = await apiFetch("/api/dispatches");
     if (!res.ok) return;
     const data = await res.json();
     renderRecentDispatches(data);
@@ -569,9 +603,9 @@ async function bootstrapDashboard() {
   renderInitialAgentCards();
 
   const [presetsRes, telemetryRes, dispatchesRes] = await Promise.all([
-    fetch("/api/presets"),
-    fetch("/api/telemetry"),
-    fetch("/api/dispatches"),
+    apiFetch("/api/presets"),
+    apiFetch("/api/telemetry"),
+    apiFetch("/api/dispatches"),
   ]);
 
   presetsCache = await presetsRes.json();

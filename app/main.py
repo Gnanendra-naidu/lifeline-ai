@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -41,6 +42,18 @@ async def add_security_headers(
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://lifeline-ai-eta-five.vercel.app",
+        "http://localhost:8000",
+        "*",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 if STATIC_DIR.exists():
