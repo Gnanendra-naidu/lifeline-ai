@@ -295,3 +295,31 @@ def test_leaflet_map_assets_legend_and_depot_coordinates() -> None:
     body = run.json()
     assert body["supply_report"]["primary_warehouse_coordinates"]["lat"] > 0
     assert body["route_report"]["selected_corridor"]["origin_coordinates"]["lon"] > 0
+
+
+def test_sidebar_navigation_and_safety_instructions_card() -> None:
+    """Verify two-column sidebar navigation items, quick switcher, and safety checklist."""
+    client = TestClient(app)
+    html = client.get("/").text
+
+    for label in (
+        "Disaster Relief Helper",
+        "MENU",
+        "Area Map",
+        "Safety Guide",
+        "Supplies",
+        "Deliveries",
+        "AI Assistant",
+        "History",
+        "ACCOUNT",
+        "Settings",
+        "SAFETY INSTRUCTIONS",
+        "Select Disaster in Your Area",
+        "Quick Scenario",
+    ):
+        assert label in html
+
+    js = client.get("/static/app.js").text
+    assert "SAFETY_PLAYBOOKS" in js
+    assert "switchView" in js
+    assert "invalidateSize" in js

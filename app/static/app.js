@@ -52,11 +52,35 @@ const FALLBACK_COORDS = {
   "landslide-wayanad": [11.6854, 76.132],
 };
 
+const SAFETY_PLAYBOOKS = {
+  Earthquake: [
+    "1. DROP onto your hands and knees immediately before shaking knocks you down.",
+    "2. COVER your head and neck under a sturdy table or against an interior wall.",
+    "3. HOLD ON until the shaking completely stops, then evacuate damaged structures.",
+  ],
+  Cyclone: [
+    "1. MOVE inland or to designated elevated cyclone shelters away from coastal surge zones.",
+    "2. SECURE loose outdoor items, unplug mains power, and keep emergency kits waterproof.",
+    "3. STAY indoors away from windows until official all-clear alerts are issued.",
+  ],
+  Flood: [
+    "1. CLIMB to higher floors or elevated terrain and avoid basements or underpasses.",
+    "2. NEVER walk, swim, or drive through moving floodwater or downed power lines.",
+    "3. DRINK only sealed/boiled water and signal rescue crews from visible high ground.",
+  ],
+  Landslide: [
+    "1. EVACUATE steep slopes, valley drains, and debris paths immediately on rumble alerts.",
+    "2. AVOID blocked ghat highways and wait at open clearings for aerial medical relief.",
+    "3. WATCH for secondary mudflows during heavy monsoon rain and stay clear of riverbanks.",
+  ],
+};
+
 let presetsCache = [];
 let activePresetId = null;
 let slowNoticeCount = 0;
 let disasterMap = null;
 let mapLayerGroup = null;
+let lastMapBounds = null;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -109,23 +133,98 @@ async function apiFetch(path, options = {}) {
   }
 }
 
+function setMobileDrawer(open) {
+  const sidebar = document.getElementById("appSidebar");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  const menuBtn = document.getElementById("mobileMenuBtn");
+  if (!sidebar || !backdrop) return;
+  sidebar.classList.toggle("open", open);
+  backdrop.hidden = !open;
+  if (menuBtn) {
+    menuBtn.setAttribute("aria-expanded", String(open));
+  }
+}
+
+function switchView(viewName) {
+  document.querySelectorAll(".view-section").forEach((section) => {
+    const matches = section.id === `view-${viewName}`;
+    section.hidden = !matches;
+  });
+
+  document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
+    const isActive = btn.getAttribute("data-view") === viewName;
+    btn.classList.toggle("active", isActive);
+    if (isActive) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+
+  setMobileDrawer(false);
+
+  if (viewName === "map" && disasterMap) {
+    window.setTimeout(() => {
+      disasterMap.invalidateSize();
+      if (lastMapBounds) {
+        disasterMap.fitBounds(lastMapBounds, { padding: [55, 55], maxZoom: 12 });
+      }
+    }, 60);
+  }
+}
+
+function renderSafetyChecklist(disasterKey) {
+  const steps = SAFETY_PLAYBOOKS[disasterKey] || SAFETY_PLAYBOOKS.Earthquake;
+  const checklistEl = document.getElementById("sidebarSafetyChecklist");
+  if (checklistEl) {
+    checklistEl.innerHTML = steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("");
+  }
+
+  const guideGrid = document.getElementById("safetyGuideGrid");
+  if (guideGrid) {
+    guideGrid.innerHTML = Object.entries(SAFETY_PLAYBOOKS)
+      .map(([name, items]) => {
+        const isCurrent = name === disasterKey;
+        return `
+          <article class="guide-card ${isCurrent ? "highlighted" : ""}">
+            <div class="agent-head">
+              <h3>${escapeHtml(name)} Safety Protocol</h3>
+              ${isCurrent ? '<span class="badge badge-info">Selected in Area</span>' : ""}
+            </div>
+            <ol class="guide-list">
+              ${items.map((line) => `<li>${escapeHtml(line.replace(/^\d+\.\s*/, ""))}</li>`).join("")}
+            </ol>
+          </article>
+        `;
+      })
+      .join("");
+  }
+}
+
 function renderGoogleStatus(status) {
   const geminiEl = document.getElementById("pillGemini");
   const mapsEl = document.getElementById("pillMaps");
+  const backendEl = document.getElementById("settingBackendUrl");
+  const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "";
 
-  if (status.gemini_api_configured) {
-    geminiEl.textContent = `AI: Gemini (${status.gemini_model})`;
-  } else {
-    geminiEl.textContent = "AI: Hybrid Rules Ready";
+  if (backendEl) {
+    backendEl.textContent = baseUrl || "Same-Origin Local FastAPI";
   }
-
-  mapsEl.textContent = status.google_maps_routes_configured
-    ? "Routing: Google Maps Live"
-    : "Routing: Google Maps Ready";
+  if (geminiEl) {
+    geminiEl.textContent = status.gemini_api_configured
+      ? `Gemini Live (${status.gemini_model})`
+      : `Hybrid Rules (${status.gemini_model} fallback)`;
+  }
+  if (mapsEl) {
+    mapsEl.textContent = status.google_maps_routes_configured
+      ? "Google Maps Routes API v2 (Live)"
+      : "Google Maps Directions + OpenStreetMap";
+  }
 }
 
 function setSwarmPill(stateText, mode = "ready") {
   const el = document.getElementById("pillSwarmState");
+  if (!el) return;
   el.textContent = stateText;
   if (mode === "running") {
     el.className = "status-badge status-running";
@@ -136,7 +235,26 @@ function setSwarmPill(stateText, mode = "ready") {
   }
 }
 
-function renderExecutiveSummaryPending(zoneName) {
+function updateTopHeader(title, severity = "READY") {
+  const titleEl = document.getElementById("headerDisasterTitle");
+  const sevEl = document.getElementById("headerSeverityBadge");
+  if (titleEl) titleEl.textContent = title;
+  if (sevEl) {
+    sevEl.textContent = severity;
+    if (severity === "CRITICAL") {
+      sevEl.className = "severity-badge badge-danger";
+    } else if (severity === "HIGH") {
+      sevEl.className = "severity-badge badge-caution";
+    } else if (severity === "MODERATE" || severity === "LOW") {
+      sevEl.className = "severity-badge badge-info";
+    } else {
+      sevEl.className = "severity-badge badge-neutral";
+    }
+  }
+}
+
+function renderExecutiveSummaryPending(zoneName, severityHint = "HIGH") {
+  updateTopHeader(zoneName, severityHint);
   document.getElementById("summaryScenarioHeading").textContent = `Analyzing ${zoneName}...`;
   document.getElementById("summaryPlainBrief").textContent =
     "Our 4 AI agents are checking weather hazards, matching warehouse stock, finding the safest route, and preparing the dispatch order.";
@@ -164,6 +282,7 @@ function renderExecutiveSummary(payload) {
   const presetCopy = req.scenario_id ? PRESET_UI_COPY[req.scenario_id] : null;
   const heading = presetCopy ? presetCopy.shortTitle : req.zone_name;
 
+  updateTopHeader(heading, weather.risk_severity);
   document.getElementById("summaryScenarioHeading").textContent = `${heading} — Relief Action Plan`;
   document.getElementById("summaryPlainBrief").textContent = order.human_readable_brief;
 
@@ -213,6 +332,38 @@ function renderExecutiveSummary(payload) {
     : "FLAGGED FOR REVIEW";
   document.getElementById("boxDispatchDetail").textContent =
     `Order ${order.dispatch_id} (${order.priority_level}) — ${order.approval_rationale}`;
+
+  // Technical Accordion summary on Home
+  const homeTech = document.getElementById("homeAgentSummaryList");
+  if (homeTech && payload.reasoning_steps) {
+    homeTech.innerHTML = payload.reasoning_steps
+      .map(
+        (s) => `
+          <div class="agent-card complete">
+            <div class="agent-head">
+              <div class="agent-title">${s.step_number}. ${escapeHtml(s.agent_name)}</div>
+              <span class="badge badge-safe">${s.duration_ms} ms • ${(s.confidence * 100).toFixed(0)}% conf</span>
+            </div>
+            <p class="agent-summary">${escapeHtml(s.summary)}</p>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  // Sync sidebar Safety Instructions selector with active disaster type
+  const disasterKeyMap = {
+    CYCLONE: "Cyclone",
+    FLASH_FLOOD: "Flood",
+    LANDSLIDE: "Landslide",
+    EARTHQUAKE: "Earthquake",
+  };
+  const mappedSafety = disasterKeyMap[req.disaster_type];
+  const sidebarSelect = document.getElementById("sidebarDisasterSelect");
+  if (mappedSafety && sidebarSelect) {
+    sidebarSelect.value = mappedSafety;
+    renderSafetyChecklist(mappedSafety);
+  }
 }
 
 function initDisasterMap() {
@@ -220,7 +371,8 @@ function initDisasterMap() {
   if (!mapEl || typeof L === "undefined") {
     const caption = document.getElementById("mapStatusCaption");
     if (caption) {
-      caption.textContent = "Map tiles unavailable offline — route coordinates remain active in the summary above.";
+      caption.textContent =
+        "Map tiles unavailable offline — route coordinates remain active in the summary.";
     }
     return;
   }
@@ -267,7 +419,6 @@ function renderDisasterMap(payload) {
       ? weather.blocked_roads.join(", ")
       : "None reported";
 
-  // 1. Red pulsing impact circle & disaster marker
   L.circle(disasterCoords, {
     color: "#dc2626",
     fillColor: "#ef4444",
@@ -295,7 +446,6 @@ function renderDisasterMap(payload) {
     .addTo(mapLayerGroup)
     .openPopup();
 
-  // 2. Blue relief depot supply marker
   const depotIcon = L.divIcon({
     className: "leaflet-depot-pin-wrap",
     html: '<div class="leaflet-depot-pin"></div>',
@@ -310,7 +460,6 @@ function renderDisasterMap(payload) {
     )
     .addTo(mapLayerGroup);
 
-  // 3. Green safe delivery corridor polyline with route name & ETA
   const routeName = selected.corridor_name || "Safe Delivery Corridor";
   const etaMins = route.eta_minutes || selected.eta_minutes || "--";
   const routeLine = L.polyline([depotCoords, disasterCoords], {
@@ -331,8 +480,8 @@ function renderDisasterMap(payload) {
       `Safety Score: ${escapeHtml(route.safety_score ?? "--")}/100`
   );
 
-  const bounds = L.latLngBounds([depotCoords, disasterCoords]);
-  disasterMap.fitBounds(bounds, { padding: [55, 55], maxZoom: 12 });
+  lastMapBounds = L.latLngBounds([depotCoords, disasterCoords]);
+  disasterMap.fitBounds(lastMapBounds, { padding: [55, 55], maxZoom: 12 });
 
   const caption = document.getElementById("mapStatusCaption");
   const modeBadge = document.getElementById("mapModeBadge");
@@ -346,6 +495,7 @@ function renderDisasterMap(payload) {
 
 function renderInitialAgentCards(activeId = null, completedSteps = {}) {
   const grid = document.getElementById("agentCardsGrid");
+  if (!grid) return;
   grid.innerHTML = AGENT_CATALOG.map((meta) => {
     const step = completedSteps[meta.agent_id];
     const isAnalyzing = activeId === meta.agent_id && !step;
@@ -403,9 +553,36 @@ function renderInitialAgentCards(activeId = null, completedSteps = {}) {
   }).join("");
 }
 
+function renderWarehouses(warehouses) {
+  const grid = document.getElementById("warehouseGrid");
+  if (!grid) return;
+  grid.innerHTML = warehouses
+    .map(
+      (wh) => `
+      <article class="warehouse-card">
+        <div class="agent-head">
+          <h4>${escapeHtml(wh.name)}</h4>
+          <span class="badge badge-info">${escapeHtml(wh.city)}</span>
+        </div>
+        <div class="agent-meta-row">
+          <span class="chip">Medical: <strong>${wh.inventory.medical_kits}</strong></span>
+          <span class="chip">Water: <strong>${wh.inventory.clean_water_liters.toLocaleString()} L</strong></span>
+          <span class="chip">Food: <strong>${wh.inventory.food_rations.toLocaleString()}</strong></span>
+          <span class="chip">Generators: <strong>${wh.inventory.generators}</strong></span>
+        </div>
+      </article>
+    `
+    )
+    .join("");
+}
+
 function renderSupplyTable(supplyReport) {
   const tbody = document.getElementById("supplyTableBody");
   const badge = document.getElementById("supplySummaryBadge");
+  const pill = document.getElementById("badgeSupplies");
+  if (pill) {
+    pill.textContent = String((supplyReport.allocations || []).length);
+  }
 
   badge.textContent = `Fulfillment: ${supplyReport.overall_fulfillment_pct}% • ${supplyReport.total_allocated_weight_kg.toLocaleString()} kg`;
   badge.className =
@@ -511,7 +688,11 @@ function renderRoutes(routeReport) {
 function renderTelemetry(fleet) {
   const grid = document.getElementById("telemetryGrid");
   const badge = document.getElementById("fleetActiveBadge");
+  const pill = document.getElementById("badgeDeliveries");
   const deployedCount = fleet.filter((v) => v.status !== "STANDBY").length;
+  if (pill) {
+    pill.textContent = String(deployedCount);
+  }
   badge.textContent =
     deployedCount > 0 ? `${deployedCount} DEPLOYED / ${fleet.length} TOTAL` : `${fleet.length} STANDBY`;
   badge.className = deployedCount > 0 ? "badge badge-info" : "badge badge-muted";
@@ -654,6 +835,24 @@ function buildRequestFromForm() {
   };
 }
 
+function triggerPreset(presetId) {
+  const preset = presetsCache.find((p) => p.id === presetId);
+  if (!preset) return;
+  activePresetId = preset.id;
+
+  document.querySelectorAll(".preset-card").forEach((c) => {
+    const match = c.getAttribute("data-preset-id") === preset.id;
+    c.classList.toggle("active", match);
+    c.setAttribute("aria-pressed", String(match));
+  });
+
+  const quickSelect = document.getElementById("quickScenarioSelect");
+  if (quickSelect) quickSelect.value = preset.id;
+
+  populateFormFromRequest(preset.request);
+  runSwarmStreaming(preset.request);
+}
+
 async function runSwarmStreaming(requestPayload) {
   const launchBtn = document.getElementById("launchSwarmBtn");
   const runMeta = document.getElementById("runMetaLabel");
@@ -661,7 +860,7 @@ async function runSwarmStreaming(requestPayload) {
   setSwarmPill("Coordinating...", "running");
   runMeta.textContent = `Running 4 AI agents for ${requestPayload.zone_name}...`;
 
-  renderExecutiveSummaryPending(requestPayload.zone_name);
+  renderExecutiveSummaryPending(requestPayload.zone_name, requestPayload.severity_hint);
 
   const completedSteps = {};
   renderInitialAgentCards("weather_sentinel", completedSteps);
@@ -732,6 +931,19 @@ async function runSwarmStreaming(requestPayload) {
 
 function renderPresets(presets) {
   const grid = document.getElementById("presetGrid");
+  const quickSelect = document.getElementById("quickScenarioSelect");
+
+  if (quickSelect) {
+    quickSelect.innerHTML =
+      '<option value="">-- Select Emergency --</option>' +
+      presets
+        .map((p) => {
+          const copy = PRESET_UI_COPY[p.id] || { shortTitle: p.title };
+          return `<option value="${escapeHtml(p.id)}">${escapeHtml(copy.shortTitle)}</option>`;
+        })
+        .join("");
+  }
+
   grid.innerHTML = presets
     .map((preset) => {
       const copy = PRESET_UI_COPY[preset.id] || {
@@ -766,17 +978,7 @@ function renderPresets(presets) {
   grid.querySelectorAll(".preset-card").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.getAttribute("data-preset-id");
-      const preset = presetsCache.find((p) => p.id === id);
-      if (!preset) return;
-      activePresetId = preset.id;
-      grid.querySelectorAll(".preset-card").forEach((c) => {
-        c.classList.remove("active");
-        c.setAttribute("aria-pressed", "false");
-      });
-      btn.classList.add("active");
-      btn.setAttribute("aria-pressed", "true");
-      populateFormFromRequest(preset.request);
-      runSwarmStreaming(preset.request);
+      if (id) triggerPreset(id);
     });
   });
 }
@@ -784,20 +986,23 @@ function renderPresets(presets) {
 function renderRecentDispatches(payload) {
   const tbody = document.getElementById("dbHistoryBody");
   const badge = document.getElementById("dbStorageBadge");
+  const settingSupa = document.getElementById("settingSupabaseStatus");
   const mode = payload.storage_mode || "in_memory_fallback";
   const rows = payload.dispatches || [];
 
   if (mode === "supabase") {
     badge.textContent = `Supabase Connected (${rows.length})`;
     badge.className = "badge badge-safe";
+    if (settingSupa) settingSupa.textContent = "Supabase Live Connected";
   } else {
     badge.textContent = `Local Memory (${rows.length})`;
     badge.className = "badge badge-info";
+    if (settingSupa) settingSupa.textContent = "In-Memory Fallback Active";
   }
 
   if (!rows.length) {
     tbody.innerHTML =
-      '<tr><td colspan="7" class="empty-cell">No dispatches saved yet. Choose an emergency in Step 1 to begin.</td></tr>';
+      '<tr><td colspan="7" class="empty-cell">No dispatches saved yet. Choose an emergency in Home to begin.</td></tr>';
     return;
   }
 
@@ -852,15 +1057,47 @@ async function fetchRecentDispatches() {
 async function bootstrapDashboard() {
   renderInitialAgentCards();
   initDisasterMap();
+  renderSafetyChecklist("Earthquake");
 
-  const toggleBtn = document.getElementById("toggleCustomFormBtn");
-  const customContainer = document.getElementById("customEmergencyContainer");
-  if (toggleBtn && customContainer) {
-    toggleBtn.addEventListener("click", () => {
-      const willOpen = customContainer.hidden;
-      customContainer.hidden = !willOpen;
-      toggleBtn.setAttribute("aria-expanded", String(willOpen));
-      toggleBtn.textContent = willOpen ? "− Hide Custom Emergency Form" : "+ Custom Emergency Request";
+  // Sidebar view navigation
+  document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const view = btn.getAttribute("data-view");
+      if (view) switchView(view);
+    });
+  });
+
+  // Mobile drawer controls
+  const menuBtn = document.getElementById("mobileMenuBtn");
+  const closeBtn = document.getElementById("sidebarCloseBtn");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  if (menuBtn) menuBtn.addEventListener("click", () => setMobileDrawer(true));
+  if (closeBtn) closeBtn.addEventListener("click", () => setMobileDrawer(false));
+  if (backdrop) backdrop.addEventListener("click", () => setMobileDrawer(false));
+
+  // Quick jump buttons on Home
+  const jumpMapBtn = document.getElementById("jumpMapBtn");
+  if (jumpMapBtn) jumpMapBtn.addEventListener("click", () => switchView("map"));
+  const jumpCustomBtn = document.getElementById("jumpCustomBtn");
+  if (jumpCustomBtn) jumpCustomBtn.addEventListener("click", () => switchView("assistant"));
+
+  // Sidebar safety instructions selector
+  const safetySelect = document.getElementById("sidebarDisasterSelect");
+  if (safetySelect) {
+    safetySelect.addEventListener("change", (e) => {
+      renderSafetyChecklist(e.target.value);
+    });
+  }
+
+  // Topbar quick scenario switcher
+  const quickSelect = document.getElementById("quickScenarioSelect");
+  if (quickSelect) {
+    quickSelect.addEventListener("change", (e) => {
+      const id = e.target.value;
+      if (id) {
+        switchView("home");
+        triggerPreset(id);
+      }
     });
   }
 
@@ -876,7 +1113,12 @@ async function bootstrapDashboard() {
   const telemetry = await telemetryRes.json();
   renderGoogleStatus(telemetry.google_services);
   renderTelemetry(telemetry.fleet_telemetry || []);
+  renderWarehouses(telemetry.warehouses || []);
   renderApprovalLog(telemetry.approval_log || []);
+  const suppliesBadge = document.getElementById("badgeSupplies");
+  if (suppliesBadge && Array.isArray(telemetry.warehouses)) {
+    suppliesBadge.textContent = String(telemetry.warehouses.length);
+  }
 
   if (dispatchesRes.ok) {
     renderRecentDispatches(await dispatchesRes.json());
