@@ -27,6 +27,25 @@
   --font-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
 }
 
+[data-theme="night"] {
+  --bg-page: #0f172a;
+  --bg-surface: #1e293b;
+  --bg-subtle: #162032;
+  --border-light: #334155;
+  --border-strong: #475569;
+  --text-primary: #f8fafc;
+  --text-body: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-blue: #60a5fa;
+  --accent-blue-soft: rgba(59, 130, 246, 0.18);
+  --accent-green: #34d399;
+  --accent-green-soft: rgba(16, 185, 129, 0.18);
+  --accent-amber: #fbbf24;
+  --accent-amber-soft: rgba(245, 158, 11, 0.18);
+  --accent-red: #fb7185;
+  --accent-red-soft: rgba(244, 63, 94, 0.2);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -39,6 +58,7 @@ body {
   background: var(--bg-page);
   color: var(--text-body);
   min-height: 100vh;
+  transition: background-color 0.22s ease, color 0.22s ease;
 }
 
 /* Left Navigation Sidebar (260px, fixed on desktop, drawer on mobile) */
@@ -688,7 +708,109 @@ body {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.map-layer-switcher {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 550;
+  display: inline-flex;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.map-layer-pill {
+  border: none;
+  background: transparent;
+  color: #1e293b;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.35rem 0.78rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.map-layer-pill:hover {
   background: #e2e8f0;
+}
+
+.map-layer-pill.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.theme-toggle-btn {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 0.42rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--accent-blue);
+}
+
+.theme-nav-btn {
+  margin-top: 0.35rem;
+  border: 1px solid var(--sidebar-border);
+  background: rgba(34, 46, 66, 0.65);
+}
+
+[data-theme="night"] .preset-card.active,
+[data-theme="night"] .telemetry-card.deployed,
+[data-theme="night"] .guide-card.highlighted {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: #60a5fa;
+}
+
+[data-theme="night"] .corridor-card.selected {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: #34d399;
+}
+
+[data-theme="night"] .corridor-card.blocked {
+  background: rgba(244, 63, 94, 0.14);
+  border-color: #fb7185;
+}
+
+[data-theme="night"] .map-legend,
+[data-theme="night"] .map-layer-switcher {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: #475569;
+  color: #f8fafc;
+}
+
+[data-theme="night"] .map-layer-pill {
+  color: #cbd5e1;
+}
+
+[data-theme="night"] .map-layer-pill:hover {
+  background: #334155;
+}
+
+[data-theme="night"] .map-layer-pill.active {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+[data-theme="night"] .wakeup-notice {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
 }
 
 .disaster-map {

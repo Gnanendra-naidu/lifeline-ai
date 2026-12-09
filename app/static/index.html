@@ -108,6 +108,16 @@
       >
         <span class="nav-label">Settings</span>
       </button>
+
+      <button
+        type="button"
+        class="nav-item theme-nav-btn"
+        id="themeToggleSidebar"
+        aria-pressed="false"
+        aria-label="Toggle Day or Night Mode theme"
+      >
+        <span class="nav-label">☀️ Day Mode</span>
+      </button>
     </nav>
 
     <!-- Bottom SAFETY INSTRUCTIONS Card (#222e42) -->
@@ -168,12 +178,21 @@
             <option value="">-- Select Emergency --</option>
           </select>
         </label>
+        <button
+          type="button"
+          class="theme-toggle-btn"
+          id="themeToggleHeader"
+          aria-pressed="false"
+          aria-label="Toggle Day or Night Mode theme"
+        >
+          ☀️ Day Mode
+        </button>
         <span class="status-badge status-ready" id="pillSwarmState">Ready</span>
       </div>
     </header>
 
     <div class="wakeup-notice" id="wakeupNotice" role="status" aria-live="polite" hidden>
-      Waking up Render AI backend, please wait up to 50 seconds on first request...
+      Connecting to AI Server — waking up free instance, ~50s...
     </div>
 
     <main class="workspace-content">
@@ -281,6 +300,35 @@
 
           <div class="map-card">
             <div class="map-stage">
+              <div class="map-layer-switcher" role="group" aria-label="Map Tile Layer Switcher">
+                <button
+                  type="button"
+                  class="map-layer-pill active"
+                  data-map-layer="street"
+                  aria-pressed="true"
+                  aria-label="Switch map to Street view"
+                >
+                  Street
+                </button>
+                <button
+                  type="button"
+                  class="map-layer-pill"
+                  data-map-layer="satellite"
+                  aria-pressed="false"
+                  aria-label="Switch map to Satellite view"
+                >
+                  Satellite
+                </button>
+                <button
+                  type="button"
+                  class="map-layer-pill"
+                  data-map-layer="night"
+                  aria-pressed="false"
+                  aria-label="Switch map to Night Map view"
+                >
+                  Night Map
+                </button>
+              </div>
               <div
                 id="disasterMap"
                 class="disaster-map"

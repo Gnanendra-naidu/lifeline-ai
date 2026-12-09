@@ -52,6 +52,78 @@ const FALLBACK_COORDS = {
   "landslide-wayanad": [11.6854, 76.132],
 };
 
+const DEFAULT_PRESETS = [
+  {
+    id: "cyclone-vizag",
+    title: "Coastal Cyclone Relief - Visakhapatnam",
+    subtitle: "Cat-4 Cyclonic Storm Surge • NH-16 Coastal Washout",
+    badge: "CYCLONE • CRITICAL",
+    request: {
+      scenario_id: "cyclone-vizag",
+      zone_name: "Visakhapatnam Coastal Shelters",
+      region_code: "VIZAG",
+      disaster_type: "CYCLONE",
+      severity_hint: "CRITICAL",
+      affected_population: 18500,
+      coordinates: { lat: 17.8861, lon: 83.4454 },
+      supplies: {
+        medical_kits: 140,
+        clean_water_liters: 9500,
+        food_rations: 4200,
+        generators: 16,
+      },
+      special_notes:
+        "Storm surge flooding along Beach Road and NH-16 coastal stretch; 3 coastal relief shelters without grid power.",
+    },
+  },
+  {
+    id: "flood-bengaluru",
+    title: "Urban Flash Flood - Bengaluru",
+    subtitle: "Extreme Cloudburst (118 mm/hr) • ORR & Bellandur Submerged",
+    badge: "FLASH FLOOD • HIGH",
+    request: {
+      scenario_id: "flood-bengaluru",
+      zone_name: "Bengaluru Bellandur-Koramangala Basin",
+      region_code: "BLR",
+      disaster_type: "FLASH_FLOOD",
+      severity_hint: "HIGH",
+      affected_population: 12400,
+      coordinates: { lat: 12.9279, lon: 77.6762 },
+      supplies: {
+        medical_kits: 95,
+        clean_water_liters: 11000,
+        food_rations: 3600,
+        generators: 14,
+      },
+      special_notes:
+        "ORR Bellandur underpass and Silk Board junction submerged up to 1.3m.",
+    },
+  },
+  {
+    id: "landslide-wayanad",
+    title: "Landslide Medical Airlift - Wayanad",
+    subtitle: "Ghat Corridor Severed • Urgent Trauma Airlift to Meppadi",
+    badge: "LANDSLIDE • CRITICAL",
+    request: {
+      scenario_id: "landslide-wayanad",
+      zone_name: "Wayanad Meppadi-Chooralmala Zone",
+      region_code: "WAYANAD",
+      disaster_type: "LANDSLIDE",
+      severity_hint: "CRITICAL",
+      affected_population: 4200,
+      coordinates: { lat: 11.5553, lon: 76.1355 },
+      supplies: {
+        medical_kits: 180,
+        clean_water_liters: 1800,
+        food_rations: 950,
+        generators: 8,
+      },
+      special_notes:
+        "NH-766 Thamarassery Ghat blocked by mudslides; immediate trauma medical airlift required.",
+    },
+  },
+];
+
 const SAFETY_PLAYBOOKS = {
   Earthquake: [
     "1. DROP onto your hands and knees immediately before shaking knocks you down.",
@@ -75,10 +147,14 @@ const SAFETY_PLAYBOOKS = {
   ],
 };
 
-let presetsCache = [];
+let presetsCache = [...DEFAULT_PRESETS];
 let activePresetId = null;
 let slowNoticeCount = 0;
+let currentTheme = "day";
+let activeMapLayer = "street";
 let disasterMap = null;
+let baseTileLayer = null;
+let overlayTileLayer = null;
 let mapLayerGroup = null;
 let lastMapBounds = null;
 
@@ -104,15 +180,14 @@ function updateWakeupNotice() {
   const noticeEl = document.getElementById("wakeupNotice");
   if (!noticeEl) return;
   if (slowNoticeCount > 0) {
-    noticeEl.textContent =
-      "Waking up Render AI backend, please wait up to 50 seconds on first request...";
+    noticeEl.textContent = "Connecting to AI Server — waking up free instance, ~50s...";
     noticeEl.hidden = false;
   } else {
     noticeEl.hidden = true;
   }
 }
 
-async function apiFetch(path, options = {}) {
+async function apiFetch(path, options = {}, retries = 2) {
   const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "";
   const url = `${baseUrl}${path}`;
   let triggeredSlowNotice = false;
@@ -120,16 +195,120 @@ async function apiFetch(path, options = {}) {
     triggeredSlowNotice = true;
     slowNoticeCount += 1;
     updateWakeupNotice();
-  }, 4000);
+  }, 3500);
 
   try {
-    return await fetch(url, options);
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const res = await fetch(url, options);
+        if ([502, 503, 504].includes(res.status) && attempt < retries) {
+          if (!triggeredSlowNotice) {
+            triggeredSlowNotice = true;
+            slowNoticeCount += 1;
+            updateWakeupNotice();
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 2500 * (attempt + 1)));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        if (attempt < retries) {
+          if (!triggeredSlowNotice) {
+            triggeredSlowNotice = true;
+            slowNoticeCount += 1;
+            updateWakeupNotice();
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 2500 * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+    }
   } finally {
     window.clearTimeout(timerId);
     if (triggeredSlowNotice) {
       slowNoticeCount = Math.max(0, slowNoticeCount - 1);
       updateWakeupNotice();
     }
+  }
+}
+
+function setMapLayer(layerKey) {
+  activeMapLayer = layerKey;
+  document.querySelectorAll(".map-layer-pill[data-map-layer]").forEach((btn) => {
+    const isMatch = btn.getAttribute("data-map-layer") === layerKey;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-pressed", String(isMatch));
+  });
+
+  if (!disasterMap || typeof L === "undefined") return;
+  if (baseTileLayer) {
+    disasterMap.removeLayer(baseTileLayer);
+    baseTileLayer = null;
+  }
+  if (overlayTileLayer) {
+    disasterMap.removeLayer(overlayTileLayer);
+    overlayTileLayer = null;
+  }
+
+  if (layerKey === "satellite") {
+    baseTileLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri World Imagery",
+        maxZoom: 18,
+      }
+    ).addTo(disasterMap);
+    overlayTileLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Labels &copy; Esri",
+        maxZoom: 18,
+      }
+    ).addTo(disasterMap);
+  } else if (layerKey === "night") {
+    baseTileLayer = L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 19,
+      }
+    ).addTo(disasterMap);
+  } else {
+    baseTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 18,
+    }).addTo(disasterMap);
+  }
+}
+
+function applyTheme(theme, syncMap = true) {
+  currentTheme = theme === "night" ? "night" : "day";
+  document.body.dataset.theme = currentTheme;
+
+  try {
+    window.localStorage.setItem("lifeline_theme", currentTheme);
+  } catch {
+    // Ignore storage restrictions
+  }
+
+  const label = currentTheme === "night" ? "🌙 Night Mode" : "☀️ Day Mode";
+  const isNight = currentTheme === "night";
+
+  const headerBtn = document.getElementById("themeToggleHeader");
+  if (headerBtn) {
+    headerBtn.textContent = label;
+    headerBtn.setAttribute("aria-pressed", String(isNight));
+  }
+  const sidebarBtn = document.getElementById("themeToggleSidebar");
+  if (sidebarBtn) {
+    const span = sidebarBtn.querySelector(".nav-label");
+    if (span) span.textContent = label;
+    sidebarBtn.setAttribute("aria-pressed", String(isNight));
+  }
+
+  if (syncMap && activeMapLayer !== "satellite") {
+    setMapLayer(isNight ? "night" : "street");
   }
 }
 
@@ -378,17 +557,33 @@ function initDisasterMap() {
   }
 
   disasterMap = L.map("disasterMap", {
-    center: [14.5, 79.0],
-    zoom: 6,
+    center: [17.6868, 83.2185],
+    zoom: 11,
     scrollWheelZoom: false,
   });
 
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap contributors",
-    maxZoom: 18,
-  }).addTo(disasterMap);
-
+  setMapLayer(currentTheme === "night" ? "night" : "street");
   mapLayerGroup = L.layerGroup().addTo(disasterMap);
+
+  // Plot default Visakhapatnam overview immediately before API calls finish
+  const vizagCoords = [17.6868, 83.2185];
+  L.circle(vizagCoords, {
+    color: "#dc2626",
+    fillColor: "#ef4444",
+    fillOpacity: 0.14,
+    weight: 2,
+    radius: 4500,
+  }).addTo(mapLayerGroup);
+  const defaultPin = L.divIcon({
+    className: "leaflet-disaster-pin-wrap",
+    html: '<div class="leaflet-disaster-pin"><span class="pin-pulse"></span><span class="pin-core"></span></div>',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+  L.marker(vizagCoords, { icon: defaultPin })
+    .bindPopup("<strong>Visakhapatnam Coastal Zone</strong><br/>Ready — click any scenario to dispatch relief.")
+    .addTo(mapLayerGroup);
+  lastMapBounds = L.latLngBounds([vizagCoords]);
 }
 
 function renderDisasterMap(payload) {
@@ -1055,9 +1250,33 @@ async function fetchRecentDispatches() {
 }
 
 async function bootstrapDashboard() {
+  let savedTheme = "day";
+  try {
+    savedTheme = window.localStorage.getItem("lifeline_theme") === "night" ? "night" : "day";
+  } catch {
+    savedTheme = "day";
+  }
+  applyTheme(savedTheme, false);
+
   renderInitialAgentCards();
+  renderPresets(presetsCache);
   initDisasterMap();
   renderSafetyChecklist("Earthquake");
+
+  // Map tile layer pills (Street / Satellite / Night Map)
+  document.querySelectorAll(".map-layer-pill[data-map-layer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const layer = btn.getAttribute("data-map-layer");
+      if (layer) setMapLayer(layer);
+    });
+  });
+
+  // Day / Night Mode toggle buttons in topbar & sidebar
+  const toggleTheme = () => applyTheme(currentTheme === "night" ? "day" : "night", true);
+  const themeHeaderBtn = document.getElementById("themeToggleHeader");
+  const themeSidebarBtn = document.getElementById("themeToggleSidebar");
+  if (themeHeaderBtn) themeHeaderBtn.addEventListener("click", toggleTheme);
+  if (themeSidebarBtn) themeSidebarBtn.addEventListener("click", toggleTheme);
 
   // Sidebar view navigation
   document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
@@ -1101,29 +1320,6 @@ async function bootstrapDashboard() {
     });
   }
 
-  const [presetsRes, telemetryRes, dispatchesRes] = await Promise.all([
-    apiFetch("/api/presets"),
-    apiFetch("/api/telemetry"),
-    apiFetch("/api/dispatches"),
-  ]);
-
-  presetsCache = await presetsRes.json();
-  renderPresets(presetsCache);
-
-  const telemetry = await telemetryRes.json();
-  renderGoogleStatus(telemetry.google_services);
-  renderTelemetry(telemetry.fleet_telemetry || []);
-  renderWarehouses(telemetry.warehouses || []);
-  renderApprovalLog(telemetry.approval_log || []);
-  const suppliesBadge = document.getElementById("badgeSupplies");
-  if (suppliesBadge && Array.isArray(telemetry.warehouses)) {
-    suppliesBadge.textContent = String(telemetry.warehouses.length);
-  }
-
-  if (dispatchesRes.ok) {
-    renderRecentDispatches(await dispatchesRes.json());
-  }
-
   const refreshBtn = document.getElementById("refreshDispatchesBtn");
   if (refreshBtn) {
     refreshBtn.addEventListener("click", fetchRecentDispatches);
@@ -1144,6 +1340,34 @@ async function bootstrapDashboard() {
     e.preventDefault();
     runSwarmStreaming(buildRequestFromForm());
   });
+
+  // Fetch live backend state in background without blocking initial UI render
+  const [presetsRes, telemetryRes, dispatchesRes] = await Promise.allSettled([
+    apiFetch("/api/presets"),
+    apiFetch("/api/telemetry"),
+    apiFetch("/api/dispatches"),
+  ]);
+
+  if (presetsRes.status === "fulfilled" && presetsRes.value.ok) {
+    presetsCache = await presetsRes.value.json();
+    renderPresets(presetsCache);
+  }
+
+  if (telemetryRes.status === "fulfilled" && telemetryRes.value.ok) {
+    const telemetry = await telemetryRes.value.json();
+    renderGoogleStatus(telemetry.google_services);
+    renderTelemetry(telemetry.fleet_telemetry || []);
+    renderWarehouses(telemetry.warehouses || []);
+    renderApprovalLog(telemetry.approval_log || []);
+    const suppliesBadge = document.getElementById("badgeSupplies");
+    if (suppliesBadge && Array.isArray(telemetry.warehouses)) {
+      suppliesBadge.textContent = String(telemetry.warehouses.length);
+    }
+  }
+
+  if (dispatchesRes.status === "fulfilled" && dispatchesRes.value.ok) {
+    renderRecentDispatches(await dispatchesRes.value.json());
+  }
 }
 
 document.addEventListener("DOMContentLoaded", bootstrapDashboard);

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -252,7 +254,7 @@ def test_cors_and_vercel_render_frontend_config() -> None:
     html = client.get("/").text
     assert "const API_BASE_URL" in html
     assert "https://lifeline-ai-api.onrender.com" in html
-    assert "Waking up Render AI backend, please wait up to 50 seconds on first request..." in html
+    assert "Connecting to AI Server — waking up free instance, ~50s..." in html
 
     js = client.get("/static/app.js").text
     assert 'fetch("/api/' not in js
@@ -323,3 +325,27 @@ def test_sidebar_navigation_and_safety_instructions_card() -> None:
     assert "SAFETY_PLAYBOOKS" in js
     assert "switchView" in js
     assert "invalidateSize" in js
+
+
+def test_vercel_rewrites_satellite_layers_and_day_night_mode() -> None:
+    """Verify vercel.json rewrites, 3 Leaflet tile layers, and Day/Night mode persistence."""
+    vercel_cfg = json.loads(Path("vercel.json").read_text(encoding="utf-8"))
+    rewrites = vercel_cfg.get("rewrites", [])
+    assert {"source": "/static/(.*)", "destination": "/app/static/$1"} in rewrites
+    assert {"source": "/(.*)", "destination": "/app/static/index.html"} in rewrites
+
+    client = TestClient(app)
+    html = client.get("/").text
+    assert 'id="themeToggleHeader"' in html
+    assert 'id="themeToggleSidebar"' in html
+    assert 'data-map-layer="street"' in html
+    assert 'data-map-layer="satellite"' in html
+    assert 'data-map-layer="night"' in html
+
+    js = client.get("/static/app.js").text
+    assert "World_Imagery/MapServer/tile" in js
+    assert "World_Boundaries_and_Places/MapServer/tile" in js
+    assert "basemaps.cartocdn.com/dark_all" in js
+    assert "lifeline_theme" in js
+    assert "DEFAULT_PRESETS" in js
+    assert "Promise.allSettled" in js
