@@ -14,11 +14,13 @@ def test_dashboard_html_renders_and_contains_required_sections() -> None:
     assert resp.status_code == 200
     html = resp.text
     assert "LifeLine AI" in html
-    assert "One-Click Disaster Scenarios" in html
-    assert "Custom Disaster Request" in html
+    assert "Choose an Emergency" in html
+    assert "AI Action Plan" in html
+    assert "Show Technical AI Agent Logs (4-Agent Pipeline)" in html
     assert "Vehicle Telemetry Status" in html
     assert "Supply Allocation" in html
     assert "Autonomous Dispatch Approval Log" in html
+    assert "Recent Autonomous Dispatches (Live Database)" in html
 
     favicon_resp = client.get("/favicon.ico")
     assert favicon_resp.status_code == 204

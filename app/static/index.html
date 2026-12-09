@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LifeLine AI — Autonomous Disaster Relief Swarm</title>
+  <title>LifeLine AI — Disaster Relief Assistant</title>
   <link
     rel="icon"
     type="image/svg+xml"
@@ -13,20 +13,19 @@
 </head>
 <body>
   <header class="topbar" role="banner">
-    <div class="brand-cluster">
-      <div class="brand-emblem" aria-hidden="true">
-        <span class="pulse-ring"></span>
-        <span>LL</span>
+    <div class="topbar-inner">
+      <div class="brand-cluster">
+        <div class="brand-emblem" aria-hidden="true">LL</div>
+        <div>
+          <h1>LifeLine AI</h1>
+          <p class="subtitle">AI-powered emergency relief coordination in seconds</p>
+        </div>
       </div>
-      <div>
-        <h1>LifeLine AI <span class="version-tag">SWARM EOC v2.0</span></h1>
-        <p class="subtitle">Autonomous Multi-Agent Disaster Relief &amp; Logistics Command</p>
+      <div class="status-cluster" id="googleStatusBar" aria-live="polite" aria-label="System and AI Status">
+        <span class="status-dot-label" id="pillGemini">AI Engine: Checking...</span>
+        <span class="status-dot-label" id="pillMaps">Routing: Ready</span>
+        <span class="status-badge status-ready" id="pillSwarmState">Ready</span>
       </div>
-    </div>
-    <div class="google-status-bar" id="googleStatusBar" aria-live="polite" aria-label="Google Services and Swarm Status">
-      <span class="service-pill" id="pillGemini">Gemini GenAI: Checking...</span>
-      <span class="service-pill" id="pillMaps">Google Maps Routes: Checking...</span>
-      <span class="service-pill pill-live" id="pillSwarmState">SWARM READY</span>
     </div>
   </header>
 
@@ -34,29 +33,40 @@
     Waking up Render AI backend, please wait up to 50 seconds on first request...
   </div>
 
-  <main class="dashboard-shell">
-    <!-- Left Column: One-Click Presets & Custom Disaster Request Form -->
-    <section class="control-column" aria-label="Scenario Controls and Disaster Request Form">
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>One-Click Disaster Scenarios</h2>
-            <p class="panel-caption">Launch the 4-agent autonomous swarm immediately on a realistic crisis</p>
-          </div>
-          <span class="badge badge-info">3 PRESETS</span>
-        </div>
-        <div class="preset-grid" id="presetGrid" role="group" aria-label="One-Click Disaster Preset Scenarios">
-          <!-- Populated dynamically from /api/presets -->
+  <main class="page-container">
+    <!-- STEP 1: Choose an Emergency -->
+    <section class="step-section" aria-label="Step 1: Choose an Emergency">
+      <div class="step-heading">
+        <span class="step-pill">Step 1</span>
+        <div>
+          <h2>Choose an Emergency</h2>
+          <p class="step-subtitle">Click any disaster scenario below to watch our 4 AI agents coordinate a relief response.</p>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Custom Disaster Request</h2>
-            <p class="panel-caption">Configure zone parameters, severity, and emergency supply needs</p>
-          </div>
+      <div class="preset-grid" id="presetGrid" role="group" aria-label="One-Click Disaster Preset Scenarios">
+        <!-- Populated dynamically from /api/presets -->
+      </div>
+
+      <div class="custom-toggle-wrap">
+        <button
+          type="button"
+          class="btn-outline"
+          id="toggleCustomFormBtn"
+          aria-expanded="false"
+          aria-controls="customEmergencyContainer"
+          aria-label="Toggle Custom Emergency request form"
+        >
+          + Custom Emergency Request
+        </button>
+      </div>
+
+      <div id="customEmergencyContainer" class="custom-panel" hidden>
+        <div class="custom-panel-header">
+          <h3>Custom Emergency Details</h3>
+          <p>Enter any city, disaster type, and relief supplies needed.</p>
         </div>
+
         <form id="customRequestForm" class="request-form" aria-label="Custom Disaster Request Form">
           <div class="form-row">
             <label for="zoneName">
@@ -71,12 +81,12 @@
               />
             </label>
             <label for="regionCode">
-              Region Code
+              Region
               <select id="regionCode" name="region_code" aria-label="Region Code">
                 <option value="VIZAG">VIZAG (Andhra Coast)</option>
                 <option value="BLR">BLR (Bengaluru Basin)</option>
                 <option value="WAYANAD">WAYANAD (Western Ghats)</option>
-                <option value="CUSTOM">CUSTOM (Dynamic Vector)</option>
+                <option value="CUSTOM">CUSTOM (Any Location)</option>
               </select>
             </label>
           </div>
@@ -93,7 +103,7 @@
               </select>
             </label>
             <label for="severityHint">
-              Severity Hint
+              Urgency Level
               <select id="severityHint" name="severity_hint" aria-label="Severity Hint">
                 <option value="CRITICAL">CRITICAL</option>
                 <option value="HIGH">HIGH</option>
@@ -133,7 +143,7 @@
               />
             </label>
             <label for="affectedPop">
-              Affected Pop.
+              People Affected
               <input
                 type="number"
                 min="1"
@@ -148,7 +158,7 @@
           </div>
 
           <fieldset class="supplies-fieldset">
-            <legend class="fieldset-title">Emergency Supply Demand</legend>
+            <legend class="fieldset-title">Emergency Supplies Needed</legend>
             <div class="form-row">
               <label for="medicalKits">
                 Medical Kits (units)
@@ -204,13 +214,13 @@
           </fieldset>
 
           <label for="specialNotes">
-            Field Notes / Ground Intelligence
+            Situation Notes (optional)
             <textarea
               id="specialNotes"
               name="special_notes"
               rows="2"
               aria-label="Field Notes and Ground Intelligence"
-              placeholder="Optional road closures, bridge damage, or airlift triggers..."
+              placeholder="Optional road closures, bridge damage, or helicopter needs..."
             ></textarea>
           </label>
 
@@ -220,150 +230,185 @@
             id="launchSwarmBtn"
             aria-label="Launch Autonomous Swarm for Custom Disaster Request"
           >
-            Launch Autonomous Swarm
+            Send Relief Plan Request
           </button>
         </form>
       </div>
     </section>
 
-    <!-- Right Column: Real-Time Agent Cards, Dispatch Order, Route Badges, Supply Table, Telemetry & Approval Log -->
-    <section class="operations-column" aria-label="Autonomous Swarm Operations Dashboard">
-      <!-- 1. Real-Time Step-by-Step Agent Reasoning Cards -->
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Real-Time Multi-Agent Reasoning Pipeline</h2>
-            <p class="panel-caption">Live execution across Weather Sentinel → Supply Atlas → Route Navigator → Dispatch Commander</p>
-          </div>
-          <span class="mono-meta" id="runMetaLabel">Awaiting mission trigger</span>
-        </div>
-        <div class="agents-grid" id="agentCardsGrid" aria-live="polite">
-          <!-- 4 modular agent cards rendered here -->
-        </div>
-      </div>
-
-      <!-- 2. Dispatch Commander Synthesis & Action Plan -->
-      <div class="panel" id="dispatchOrderPanel" aria-live="polite">
-        <div class="panel-header">
-          <div>
-            <h2>Autonomous Dispatch Order &amp; Action Plan</h2>
-            <p class="panel-caption">Synthesized executive relief order, vehicle assignment, and phased response</p>
-          </div>
-          <div class="order-badges" id="orderBadges">
-            <span class="badge badge-muted">NO ACTIVE ORDER</span>
-          </div>
-        </div>
-        <div id="dispatchOrderBody" class="dispatch-body empty-state">
-          Select a one-click disaster preset or submit the custom request form to trigger autonomous dispatch synthesis.
-        </div>
-      </div>
-
-      <!-- 3. Safe Route Hazard Badges & Corridor Analysis -->
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Safe Route Evaluation &amp; Hazard Badges</h2>
-            <p class="panel-caption">Avoided road blockages, weather-adjusted ETAs, and Google Maps corridor links</p>
-          </div>
-          <span class="badge badge-muted" id="routeEtaBadge">ETA: --</span>
-        </div>
-        <div id="routePanelBody" class="route-body empty-state">
-          Route Navigator will score candidate road, amphibious, and aerial corridors upon swarm launch.
-        </div>
-      </div>
-
-      <!-- 4. Supply Allocation Table -->
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Supply Allocation &amp; Warehouse Matching</h2>
-            <p class="panel-caption">Regional stockpile matching across medical kits, water, food rations, and generators</p>
-          </div>
-          <span class="badge badge-muted" id="supplySummaryBadge">Fulfillment: --</span>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table" id="supplyTable">
-            <thead>
-              <tr>
-                <th scope="col">Relief Item</th>
-                <th scope="col">Requested</th>
-                <th scope="col">Allocated</th>
-                <th scope="col">Warehouse Hub</th>
-                <th scope="col">Weight (kg)</th>
-                <th scope="col">Fulfillment</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody id="supplyTableBody">
-              <tr>
-                <td colspan="7" class="empty-cell">No supply allocations computed yet.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 5. Vehicle Telemetry Status -->
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Vehicle Telemetry Status</h2>
-            <p class="panel-caption">Live regional fleet load utilization, fuel/battery reserves, GPS &amp; mission state</p>
-          </div>
-          <span class="badge badge-muted" id="fleetActiveBadge">Fleet Standby</span>
-        </div>
-        <div class="telemetry-grid" id="telemetryGrid">
-          <!-- Populated from /api/telemetry and swarm runs -->
-        </div>
-      </div>
-
-      <!-- 6. Autonomous Dispatch Approval Log -->
-      <div class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Autonomous Dispatch Approval Log</h2>
-            <p class="panel-caption">Immutable audit trail of policy gates, assigned callsigns, and approval rationales</p>
-          </div>
-          <span class="badge badge-info" id="approvalCountBadge">0 ENTRIES</span>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table" id="approvalLogTable">
-            <thead>
-              <tr>
-                <th scope="col">Dispatch ID</th>
-                <th scope="col">Timestamp (UTC)</th>
-                <th scope="col">Zone</th>
-                <th scope="col">Priority</th>
-                <th scope="col">Approval</th>
-                <th scope="col">Corridor &amp; ETA</th>
-                <th scope="col">Assigned Callsigns</th>
-                <th scope="col">Rationale</th>
-              </tr>
-            </thead>
-            <tbody id="approvalLogBody">
-              <tr>
-                <td colspan="8" class="empty-cell">No autonomous dispatches logged in this session yet.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Full-Width Persisted History Panel -->
-  <section class="history-shell" aria-label="Recent Autonomous Dispatches Live Database History">
-    <div class="panel">
-      <div class="panel-header">
+    <!-- STEP 2: AI Action Plan (Plain-English Executive Summary) -->
+    <section class="step-section" aria-label="Step 2: AI Action Plan" aria-live="polite">
+      <div class="step-heading">
+        <span class="step-pill">Step 2</span>
         <div>
-          <h2>Recent Autonomous Dispatches (Live Database)</h2>
-          <p class="panel-caption">Last 10 relief dispatches persisted to Supabase <code>relief_dispatches</code> (with automatic in-memory fallback)</p>
+          <h2>AI Action Plan</h2>
+          <p class="step-subtitle" id="runMetaLabel">Select an emergency scenario in Step 1 to generate a live relief plan.</p>
         </div>
-        <div class="order-badges">
+      </div>
+
+      <!-- Large High-Contrast 4-Box Plain-English Summary Card -->
+      <div class="summary-card" id="executiveSummaryCard">
+        <div class="summary-card-top">
+          <div>
+            <h3 id="summaryScenarioHeading">Ready to Coordinate Relief</h3>
+            <p class="summary-brief-text" id="summaryPlainBrief">
+              Choose one of the 3 preset emergencies above (or enter a custom emergency) to see weather hazards, supplies sent, safest delivery route, and dispatch approval.
+            </p>
+          </div>
+          <div class="summary-status-wrap" id="summaryStatusBadgeWrap">
+            <span class="dispatch-pill pill-neutral" id="summaryStatusPill">Awaiting Request</span>
+          </div>
+        </div>
+
+        <div class="summary-boxes">
+          <article class="summary-box">
+            <div class="box-label">1. Weather &amp; Danger</div>
+            <div class="box-value" id="boxWeatherValue">No active alert yet</div>
+            <p class="box-detail" id="boxWeatherDetail">Weather Sentinel checks storms, flooding, and blocked roads.</p>
+          </article>
+
+          <article class="summary-box">
+            <div class="box-label">2. Relief Supplies Sent</div>
+            <div class="box-value" id="boxSuppliesValue">Standby</div>
+            <p class="box-detail" id="boxSuppliesDetail">Supply Atlas matches medical kits, water, food, and generators to nearby hubs.</p>
+          </article>
+
+          <article class="summary-box">
+            <div class="box-label">3. Safest Route &amp; ETA</div>
+            <div class="box-value" id="boxRouteValue">Not routed yet</div>
+            <p class="box-detail" id="boxRouteDetail">Route Navigator finds corridors avoiding flooded or blocked roads.</p>
+          </article>
+
+          <article class="summary-box">
+            <div class="box-label">4. Dispatch Status</div>
+            <div class="box-value" id="boxDispatchValue">Pending</div>
+            <p class="box-detail" id="boxDispatchDetail">Dispatch Commander verifies safety checks and authorizes vehicles.</p>
+          </article>
+        </div>
+      </div>
+
+      <!-- Collapsible Technical AI Agent Logs Accordion -->
+      <details class="technical-accordion" id="technicalLogsAccordion">
+        <summary class="accordion-trigger">
+          <span>Show Technical AI Agent Logs (4-Agent Pipeline)</span>
+          <span class="accordion-hint">Weather Sentinel • Supply Atlas • Route Navigator • Dispatch Commander</span>
+        </summary>
+
+        <div class="accordion-body">
+          <!-- 4-Agent Reasoning Cards -->
+          <div class="sub-panel">
+            <h3>4-Agent Reasoning Pipeline</h3>
+            <div class="agents-grid" id="agentCardsGrid" aria-live="polite"></div>
+          </div>
+
+          <!-- Phased Action Plan & Order Details -->
+          <div class="sub-panel" id="dispatchOrderPanel">
+            <div class="sub-panel-header">
+              <h3>Dispatch Order &amp; Phased Action Plan</h3>
+              <div class="order-badges" id="orderBadges">
+                <span class="badge badge-muted">NO ACTIVE ORDER</span>
+              </div>
+            </div>
+            <div id="dispatchOrderBody" class="dispatch-body empty-state">
+              Run a scenario to inspect the detailed 5-phase operational order.
+            </div>
+          </div>
+
+          <!-- Safe Route Hazard Badges -->
+          <div class="sub-panel">
+            <div class="sub-panel-header">
+              <h3>Safe Route Evaluation &amp; Hazard Badges</h3>
+              <span class="badge badge-muted" id="routeEtaBadge">ETA: --</span>
+            </div>
+            <div id="routePanelBody" class="route-body empty-state">
+              Candidate road, amphibious, and air corridors will appear here.
+            </div>
+          </div>
+
+          <!-- Supply Allocation Table -->
+          <div class="sub-panel">
+            <div class="sub-panel-header">
+              <h3>Supply Allocation &amp; Warehouse Matching</h3>
+              <span class="badge badge-muted" id="supplySummaryBadge">Fulfillment: --</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="supplyTable">
+                <thead>
+                  <tr>
+                    <th scope="col">Relief Item</th>
+                    <th scope="col">Requested</th>
+                    <th scope="col">Allocated</th>
+                    <th scope="col">Warehouse Hub</th>
+                    <th scope="col">Weight (kg)</th>
+                    <th scope="col">Fulfillment</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="supplyTableBody">
+                  <tr>
+                    <td colspan="7" class="empty-cell">No supply allocations computed yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Vehicle Telemetry Status -->
+          <div class="sub-panel">
+            <div class="sub-panel-header">
+              <h3>Vehicle Telemetry Status</h3>
+              <span class="badge badge-muted" id="fleetActiveBadge">Fleet Standby</span>
+            </div>
+            <div class="telemetry-grid" id="telemetryGrid"></div>
+          </div>
+
+          <!-- Autonomous Dispatch Approval Log -->
+          <div class="sub-panel">
+            <div class="sub-panel-header">
+              <h3>Autonomous Dispatch Approval Log</h3>
+              <span class="badge badge-info" id="approvalCountBadge">0 ENTRIES</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="approvalLogTable">
+                <thead>
+                  <tr>
+                    <th scope="col">Dispatch ID</th>
+                    <th scope="col">Timestamp (UTC)</th>
+                    <th scope="col">Zone</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Approval</th>
+                    <th scope="col">Corridor &amp; ETA</th>
+                    <th scope="col">Assigned Callsigns</th>
+                    <th scope="col">Rationale</th>
+                  </tr>
+                </thead>
+                <tbody id="approvalLogBody">
+                  <tr>
+                    <td colspan="8" class="empty-cell">No autonomous dispatches logged in this session yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- STEP 3: Past Dispatches (Live Database) -->
+    <section class="step-section" aria-label="Step 3: Past Dispatches">
+      <div class="step-heading step-heading-between">
+        <div class="step-heading-left">
+          <span class="step-pill">Step 3</span>
+          <div>
+            <h2>Recent Autonomous Dispatches (Live Database)</h2>
+            <p class="step-subtitle">Saved relief dispatches persist automatically across page refreshes.</p>
+          </div>
+        </div>
+        <div class="history-actions">
           <span class="badge badge-muted" id="dbStorageBadge">DB: Checking...</span>
           <button
             type="button"
-            class="btn-secondary"
+            class="btn-outline"
             id="refreshDispatchesBtn"
             aria-label="Refresh recent autonomous dispatches from live database"
           >
@@ -371,28 +416,31 @@
           </button>
         </div>
       </div>
-      <div class="table-wrap">
-        <table class="data-table" id="dbHistoryTable">
-          <thead>
-            <tr>
-              <th scope="col">Created At (UTC)</th>
-              <th scope="col">Scenario</th>
-              <th scope="col">Location</th>
-              <th scope="col">Severity</th>
-              <th scope="col">Supply Match</th>
-              <th scope="col">Safe Route &amp; ETA</th>
-              <th scope="col">Dispatch Order</th>
-            </tr>
-          </thead>
-          <tbody id="dbHistoryBody">
-            <tr>
-              <td colspan="7" class="empty-cell">Loading recent autonomous dispatches...</td>
-            </tr>
-          </tbody>
-        </table>
+
+      <div class="history-card">
+        <div class="table-wrap">
+          <table class="data-table" id="dbHistoryTable">
+            <thead>
+              <tr>
+                <th scope="col">Time (UTC)</th>
+                <th scope="col">Emergency</th>
+                <th scope="col">Location</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Supplies</th>
+                <th scope="col">Route &amp; ETA</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="dbHistoryBody">
+              <tr>
+                <td colspan="7" class="empty-cell">Loading past dispatches...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
   <script>
     const API_BASE_URL = window.location.hostname.includes("vercel.app")

@@ -257,3 +257,15 @@ def test_cors_and_vercel_render_frontend_config() -> None:
     js = client.get("/static/app.js").text
     assert 'fetch("/api/' not in js
     assert "apiFetch(" in js
+    assert "Visakhapatnam Cyclone" in js
+    assert "Bengaluru Flash Flood" in js
+    assert "Wayanad Landslide" in js
+    assert "APPROVED & DISPATCHED" in js
+
+    for box_heading in (
+        "Weather &amp; Danger",
+        "Relief Supplies Sent",
+        "Safest Route &amp; ETA",
+        "Dispatch Status",
+    ):
+        assert box_heading in html

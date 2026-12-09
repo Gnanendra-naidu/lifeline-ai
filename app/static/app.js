@@ -25,9 +25,48 @@ const AGENT_CATALOG = [
   },
 ];
 
+const PRESET_UI_COPY = {
+  "cyclone-vizag": {
+    shortTitle: "Visakhapatnam Cyclone",
+    badge: "Coastal Cyclone",
+    plainDesc:
+      "Heavy cyclone flooding along the coast — needs rescue boats, food, and medical kits.",
+  },
+  "flood-bengaluru": {
+    shortTitle: "Bengaluru Flash Flood",
+    badge: "Urban Flood",
+    plainDesc:
+      "Sudden city flooding blocking main roads — needs amphibious trucks, clean water, and power.",
+  },
+  "landslide-wayanad": {
+    shortTitle: "Wayanad Landslide",
+    badge: "Mountain Airlift",
+    plainDesc:
+      "Landslides cut off hill roads — needs urgent helicopter airlift of trauma medical kits and rations.",
+  },
+};
+
 let presetsCache = [];
 let activePresetId = null;
 let slowNoticeCount = 0;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ""));
+    return parsed.protocol === "https:" ? parsed.toString() : "#";
+  } catch {
+    return "#";
+  }
+}
 
 function updateWakeupNotice() {
   const noticeEl = document.getElementById("wakeupNotice");
@@ -62,49 +101,110 @@ async function apiFetch(path, options = {}) {
   }
 }
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function sanitizeExternalUrl(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || ""));
-    return parsed.protocol === "https:" ? parsed.toString() : "#";
-  } catch {
-    return "#";
-  }
-}
-
 function renderGoogleStatus(status) {
   const geminiEl = document.getElementById("pillGemini");
   const mapsEl = document.getElementById("pillMaps");
 
   if (status.gemini_api_configured) {
-    geminiEl.textContent = `Gemini GenAI: LIVE (${status.gemini_model})`;
-    geminiEl.className = "service-pill pill-ok";
+    geminiEl.textContent = `AI: Gemini (${status.gemini_model})`;
   } else {
-    geminiEl.textContent = `Gemini GenAI: Hybrid Fallback (${status.gemini_model})`;
-    geminiEl.className = "service-pill";
+    geminiEl.textContent = "AI: Hybrid Rules Ready";
   }
 
-  if (status.google_maps_routes_configured) {
-    mapsEl.textContent = "Google Maps Routes API: LIVE";
-    mapsEl.className = "service-pill pill-ok";
+  mapsEl.textContent = status.google_maps_routes_configured
+    ? "Routing: Google Maps Live"
+    : "Routing: Google Maps Ready";
+}
+
+function setSwarmPill(stateText, mode = "ready") {
+  const el = document.getElementById("pillSwarmState");
+  el.textContent = stateText;
+  if (mode === "running") {
+    el.className = "status-badge status-running";
+  } else if (mode === "done") {
+    el.className = "status-badge status-done";
   } else {
-    mapsEl.textContent = "Google Maps Directions: Enabled";
-    mapsEl.className = "service-pill pill-live";
+    el.className = "status-badge status-ready";
   }
 }
 
-function setSwarmPill(stateText, running = false) {
-  const el = document.getElementById("pillSwarmState");
-  el.textContent = stateText;
-  el.className = running ? "service-pill pill-running" : "service-pill pill-live";
+function renderExecutiveSummaryPending(zoneName) {
+  document.getElementById("summaryScenarioHeading").textContent = `Analyzing ${zoneName}...`;
+  document.getElementById("summaryPlainBrief").textContent =
+    "Our 4 AI agents are checking weather hazards, matching warehouse stock, finding the safest route, and preparing the dispatch order.";
+  const statusPill = document.getElementById("summaryStatusPill");
+  statusPill.textContent = "Coordinating...";
+  statusPill.className = "dispatch-pill pill-review";
+
+  document.getElementById("boxWeatherValue").textContent = "Checking weather...";
+  document.getElementById("boxWeatherDetail").textContent = "Scanning storm and road blockage reports.";
+  document.getElementById("boxSuppliesValue").textContent = "Matching supplies...";
+  document.getElementById("boxSuppliesDetail").textContent = "Checking nearby warehouses and trucks.";
+  document.getElementById("boxRouteValue").textContent = "Finding safe route...";
+  document.getElementById("boxRouteDetail").textContent = "Avoiding flooded and blocked roads.";
+  document.getElementById("boxDispatchValue").textContent = "Awaiting sign-off...";
+  document.getElementById("boxDispatchDetail").textContent = "Waiting for all 3 upstream checks.";
+}
+
+function renderExecutiveSummary(payload) {
+  const weather = payload.weather_report;
+  const supply = payload.supply_report;
+  const route = payload.route_report;
+  const order = payload.dispatch_order;
+  const req = payload.request;
+
+  const presetCopy = req.scenario_id ? PRESET_UI_COPY[req.scenario_id] : null;
+  const heading = presetCopy ? presetCopy.shortTitle : req.zone_name;
+
+  document.getElementById("summaryScenarioHeading").textContent = `${heading} — Relief Action Plan`;
+  document.getElementById("summaryPlainBrief").textContent = order.human_readable_brief;
+
+  const approved = order.approval_status === "AUTO_APPROVED";
+  const statusPill = document.getElementById("summaryStatusPill");
+  statusPill.textContent = approved ? "APPROVED & DISPATCHED" : "NEEDS COMMANDER REVIEW";
+  statusPill.className = `dispatch-pill ${approved ? "pill-approved" : "pill-review"}`;
+
+  // Box 1: Weather & Danger
+  const sevTitle =
+    weather.risk_severity.charAt(0) + weather.risk_severity.slice(1).toLowerCase();
+  const roadCount = (weather.blocked_roads || []).length;
+  document.getElementById("boxWeatherValue").textContent =
+    `${sevTitle} Risk — ${roadCount} road${roadCount === 1 ? "" : "s"} blocked`;
+  document.getElementById("boxWeatherDetail").textContent =
+    `${weather.condition}. Blocked: ${
+      roadCount ? weather.blocked_roads.join(", ") : "None reported"
+    }.`;
+
+  // Box 2: Relief Supplies Sent
+  const totalKg = Math.round(supply.total_allocated_weight_kg).toLocaleString();
+  const itemSummary = (supply.allocations || [])
+    .map((a) => `${a.allocated_qty.toLocaleString()} ${a.unit} ${a.item_type.replace(/_/g, " ")}`)
+    .join(", ");
+  const vehicleNames = (supply.assigned_vehicles || []).map((v) => v.callsign).join(", ");
+  document.getElementById("boxSuppliesValue").textContent =
+    `${totalKg} kg sent (${supply.overall_fulfillment_pct}% matched)`;
+  document.getElementById("boxSuppliesDetail").textContent =
+    `From ${supply.primary_warehouse_name} via ${vehicleNames}: ${itemSummary}.`;
+
+  // Box 3: Safest Route & ETA
+  const selected = route.selected_corridor;
+  const safeMapsUrl = sanitizeExternalUrl(selected.google_maps_url);
+  document.getElementById("boxRouteValue").textContent =
+    `${route.eta_minutes} mins via ${selected.corridor_name}`;
+  document.getElementById("boxRouteDetail").innerHTML =
+    `Avoids ${route.avoided_blockages.length} blocked hazard(s) (${escapeHtml(
+      selected.transport_mode
+    )} mode, safety ${route.safety_score}/100).<br/>` +
+    `<a class="maps-link" href="${escapeHtml(
+      safeMapsUrl
+    )}" target="_blank" rel="noopener noreferrer" aria-label="Open safest route in Google Maps">View route in Google Maps ↗</a>`;
+
+  // Box 4: Dispatch Status
+  document.getElementById("boxDispatchValue").textContent = approved
+    ? "APPROVED & DISPATCHED"
+    : "FLAGGED FOR REVIEW";
+  document.getElementById("boxDispatchDetail").textContent =
+    `Order ${order.dispatch_id} (${order.priority_level}) — ${order.approval_rationale}`;
 }
 
 function renderInitialAgentCards(activeId = null, completedSteps = {}) {
@@ -421,8 +521,10 @@ async function runSwarmStreaming(requestPayload) {
   const launchBtn = document.getElementById("launchSwarmBtn");
   const runMeta = document.getElementById("runMetaLabel");
   launchBtn.disabled = true;
-  setSwarmPill("SWARM EXECUTING...", true);
-  runMeta.textContent = `Running 4-agent pipeline for ${requestPayload.zone_name}...`;
+  setSwarmPill("Coordinating...", "running");
+  runMeta.textContent = `Running 4 AI agents for ${requestPayload.zone_name}...`;
+
+  renderExecutiveSummaryPending(requestPayload.zone_name);
 
   const completedSteps = {};
   renderInitialAgentCards("weather_sentinel", completedSteps);
@@ -471,16 +573,20 @@ async function runSwarmStreaming(requestPayload) {
           } else if (currentEvent === "swarm_completed") {
             renderGoogleStatus(payload.google_services);
             renderApprovalLog(payload.approval_log || []);
-            runMeta.textContent = `Run ${payload.run_id} • Mode: ${payload.execution_mode}`;
-            setSwarmPill("DISPATCH READY", false);
+            renderExecutiveSummary(payload);
+            runMeta.textContent = `Completed plan ${payload.dispatch_order.dispatch_id} for ${requestPayload.zone_name}.`;
+            setSwarmPill("Dispatched", "done");
             await fetchRecentDispatches();
           }
         }
       }
     }
   } catch (err) {
-    runMeta.textContent = `Error: ${err.message}`;
-    setSwarmPill("SWARM ERROR", false);
+    runMeta.textContent = `Could not complete request: ${err.message}`;
+    setSwarmPill("Error", "ready");
+    document.getElementById("summaryScenarioHeading").textContent = "Connection Issue";
+    document.getElementById("summaryPlainBrief").textContent =
+      "We could not reach the relief coordination server. Please try again in a moment.";
   } finally {
     launchBtn.disabled = false;
   }
@@ -490,6 +596,11 @@ function renderPresets(presets) {
   const grid = document.getElementById("presetGrid");
   grid.innerHTML = presets
     .map((preset) => {
+      const copy = PRESET_UI_COPY[preset.id] || {
+        shortTitle: preset.title,
+        badge: preset.badge,
+        plainDesc: preset.subtitle,
+      };
       const isCrit = preset.badge.includes("CRITICAL");
       return `
         <button
@@ -497,16 +608,18 @@ function renderPresets(presets) {
           class="preset-card"
           data-preset-id="${escapeHtml(preset.id)}"
           aria-pressed="false"
-          aria-label="Run ${escapeHtml(preset.title)} disaster preset scenario"
+          aria-label="Run ${escapeHtml(copy.shortTitle)} disaster preset scenario"
         >
-          <div class="preset-top">
-            <span class="preset-title">${escapeHtml(preset.title)}</span>
-            <span class="badge ${isCrit ? "badge-danger" : "badge-caution"}">${escapeHtml(
-        preset.badge
+          <div>
+            <div class="preset-top">
+              <span class="preset-title">${escapeHtml(copy.shortTitle)}</span>
+              <span class="badge ${isCrit ? "badge-danger" : "badge-caution"}">${escapeHtml(
+        copy.badge
       )}</span>
+            </div>
+            <p class="preset-desc">${escapeHtml(copy.plainDesc)}</p>
           </div>
-          <div class="preset-sub">${escapeHtml(preset.subtitle)}</div>
-          <div class="preset-cta">One-Click Autonomous Swarm Test →</div>
+          <span class="preset-cta">Generate Relief Plan →</span>
         </button>
       `;
     })
@@ -537,16 +650,16 @@ function renderRecentDispatches(payload) {
   const rows = payload.dispatches || [];
 
   if (mode === "supabase") {
-    badge.textContent = `DB: Supabase Connected (${rows.length})`;
+    badge.textContent = `Supabase Connected (${rows.length})`;
     badge.className = "badge badge-safe";
   } else {
-    badge.textContent = `DB: In-Memory Fallback (${rows.length})`;
+    badge.textContent = `Local Memory (${rows.length})`;
     badge.className = "badge badge-info";
   }
 
   if (!rows.length) {
     tbody.innerHTML =
-      '<tr><td colspan="7" class="empty-cell">No persisted dispatches yet. Launch a scenario above to store the first record.</td></tr>';
+      '<tr><td colspan="7" class="empty-cell">No dispatches saved yet. Choose an emergency in Step 1 to begin.</td></tr>';
     return;
   }
 
@@ -571,16 +684,15 @@ function renderRecentDispatches(payload) {
           <td>${escapeHtml(row.location)}</td>
           <td><span class="badge ${sevClass}">${escapeHtml(sev)}</span></td>
           <td>${escapeHtml(supply.overall_fulfillment_pct ?? "--")}% (${escapeHtml(
-        supply.total_allocated_weight_kg ?? "--"
+        Math.round(Number(supply.total_allocated_weight_kg || 0)).toLocaleString()
       )} kg)</td>
           <td>${escapeHtml(selectedRoute.corridor_name || order.selected_corridor_name || "--")} (${escapeHtml(
         route.eta_minutes ?? order.eta_minutes ?? "--"
       )} min)</td>
           <td>
-            <code>${escapeHtml(order.dispatch_id || row.dispatch_id || "--")}</code>
-            <span class="badge ${approved ? "badge-safe" : "badge-caution"}">${escapeHtml(
-        order.approval_status || "--"
-      )}</span>
+            <span class="badge ${approved ? "badge-safe" : "badge-caution"}">${
+        approved ? "APPROVED & DISPATCHED" : escapeHtml(order.approval_status || "--")
+      }</span>
           </td>
         </tr>
       `;
@@ -601,6 +713,17 @@ async function fetchRecentDispatches() {
 
 async function bootstrapDashboard() {
   renderInitialAgentCards();
+
+  const toggleBtn = document.getElementById("toggleCustomFormBtn");
+  const customContainer = document.getElementById("customEmergencyContainer");
+  if (toggleBtn && customContainer) {
+    toggleBtn.addEventListener("click", () => {
+      const willOpen = customContainer.hidden;
+      customContainer.hidden = !willOpen;
+      toggleBtn.setAttribute("aria-expanded", String(willOpen));
+      toggleBtn.textContent = willOpen ? "− Hide Custom Emergency Form" : "+ Custom Emergency Request";
+    });
+  }
 
   const [presetsRes, telemetryRes, dispatchesRes] = await Promise.all([
     apiFetch("/api/presets"),
@@ -627,7 +750,6 @@ async function bootstrapDashboard() {
 
   const form = document.getElementById("customRequestForm");
   form.addEventListener("input", (e) => {
-    // Switching to custom edits clears preset override if user changes zone/type manually
     if (e.target && ["zoneName", "disasterType", "regionCode"].includes(e.target.id)) {
       activePresetId = null;
       document.querySelectorAll(".preset-card").forEach((c) => {
