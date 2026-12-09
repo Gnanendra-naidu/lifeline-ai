@@ -15,7 +15,79 @@
   />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="splash-active">
+  <!-- Full-Screen Animated HTML5 Canvas Intro Overlay (#0b1120) -->
+  <section
+    id="intro-video-overlay"
+    class="intro-video-overlay"
+    aria-label="LifeLine AI Animated Intro Screen"
+  >
+    <canvas id="introCanvas" class="intro-canvas" aria-hidden="true"></canvas>
+
+    <div class="splash-hero-card">
+      <div class="splash-emblem-wrap" aria-hidden="true">
+        <svg
+          class="splash-svg-logo"
+          viewBox="0 0 120 120"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <linearGradient id="shieldGlowGrad" x1="18" y1="12" x2="102" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#34d399" />
+              <stop offset="55%" stop-color="#10b981" />
+              <stop offset="100%" stop-color="#06b6d4" />
+            </linearGradient>
+          </defs>
+          <path
+            class="svg-radar-wave wave-outer"
+            d="M28 32C44 16 76 16 92 32"
+            stroke="#34d399"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+          <path
+            class="svg-radar-wave wave-inner"
+            d="M38 40C49 29 71 29 82 40"
+            stroke="#5eead4"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+          <path
+            class="svg-shield-path"
+            d="M60 16L96 30V58C96 81.5 79.8 100.2 60 107C40.2 100.2 24 81.5 24 58V30L60 16Z"
+            fill="rgba(16, 185, 129, 0.14)"
+            stroke="url(#shieldGlowGrad)"
+            stroke-width="4"
+            stroke-linejoin="round"
+          />
+          <polyline
+            class="svg-heartbeat-line"
+            points="32,62 45,62 51,46 58,76 66,40 73,68 78,62 88,62"
+            stroke="#ecfdf5"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <h1 class="splash-title">LifeLine AI</h1>
+      <p class="splash-subtitle">
+        Autonomous Multi-Agent Disaster Relief &amp; Logistics Swarm
+      </p>
+
+      <button
+        type="button"
+        id="splashGetStartedBtn"
+        class="splash-cta-btn"
+        aria-label="Get Started and enter LifeLine AI dashboard"
+      >
+        Get Started →
+      </button>
+    </div>
+  </section>
+
   <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
 
   <!-- Left Navigation Sidebar (260px dark navy #182232) -->
@@ -180,6 +252,15 @@
         </label>
         <button
           type="button"
+          class="replay-intro-btn"
+          id="replayIntroBtn"
+          aria-label="Replay welcome intro splash animation"
+          title="Replay animated welcome splash"
+        >
+          ↺ Replay Intro
+        </button>
+        <button
+          type="button"
           class="theme-toggle-btn"
           id="themeToggleHeader"
           aria-pressed="false"
@@ -299,6 +380,36 @@
           </div>
 
           <div class="map-card">
+            <div class="map-toolbar">
+              <form id="mapSearchForm" class="map-search-form" aria-label="Search disaster location on map">
+                <input
+                  type="search"
+                  id="mapSearchInput"
+                  class="map-search-input"
+                  placeholder="Search exact city, village, or address (e.g., Bengaluru, Wayanad, Visakhapatnam)..."
+                  aria-label="Search exact city, village, or address"
+                />
+                <button
+                  type="submit"
+                  id="mapSearchBtn"
+                  class="map-search-btn"
+                  aria-label="Search exact location on map"
+                >
+                  Search
+                </button>
+              </form>
+              <button
+                type="button"
+                id="myLocationBtn"
+                class="map-gps-btn"
+                aria-label="Use my current GPS location"
+              >
+                <span class="gps-btn-spinner" id="gpsSpinner" aria-hidden="true" hidden></span>
+                <span id="gpsBtnLabel">📍 My Current Location</span>
+              </button>
+            </div>
+            <div id="mapSearchFeedback" class="map-search-feedback" role="status" aria-live="polite" hidden></div>
+
             <div class="map-stage">
               <div class="map-layer-switcher" role="group" aria-label="Map Tile Layer Switcher">
                 <button

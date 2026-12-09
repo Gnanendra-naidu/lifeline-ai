@@ -353,3 +353,45 @@ def test_vercel_rewrites_satellite_layers_and_day_night_mode() -> None:
     assert "lifeline_theme" in js
     assert "DEFAULT_PRESETS" in js
     assert "Promise.allSettled" in js
+
+
+def test_welcome_splash_and_replay_intro_controls() -> None:
+    """Verify full-screen Canvas intro overlay, map search bar, GPS button, and replay control."""
+    client = TestClient(app)
+    html = client.get("/").text
+    css = client.get("/static/styles.css").text
+    js = client.get("/static/app.js").text
+
+    # 1. Full-screen animated HTML5 Canvas intro video overlay
+    assert 'id="intro-video-overlay"' in html
+    assert 'id="introCanvas"' in html
+    assert 'id="splashGetStartedBtn"' in html
+    assert 'id="replayIntroBtn"' in html
+    assert "Autonomous Multi-Agent Disaster Relief &amp; Logistics Swarm" in html
+    assert "Get Started" in html
+    assert "Replay Intro" in html
+    assert "svg-shield-path" in html
+    assert "svg-heartbeat-line" in html
+
+    assert "#0b1120" in css
+    assert "z-index: 9999" in css
+    assert "0.6s ease" in css
+    assert "drawStroke" in css
+
+    assert "startIntroCanvas" in js
+    assert "stopIntroCanvas" in js
+    assert "dismissWelcomeSplash" in js
+    assert "replayWelcomeSplash" in js
+    assert "sessionStorage" not in js
+    assert 'triggerPreset("cyclone-vizag")' in js
+
+    # 2. Map Location Search Bar & GPS Current Location button
+    assert 'id="mapSearchInput"' in html
+    assert 'id="mapSearchBtn"' in html
+    assert 'id="myLocationBtn"' in html
+    assert "My Current Location" in html
+    assert "nominatim.openstreetmap.org/search?format=json" in js
+    assert "nominatim.openstreetmap.org/reverse?format=json" in js
+    assert "navigator.geolocation.getCurrentPosition" in js
+    assert "Your Current Location" in js
+    assert "prefillCustomLocation" in js

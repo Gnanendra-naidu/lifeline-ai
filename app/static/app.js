@@ -156,7 +156,250 @@ let disasterMap = null;
 let baseTileLayer = null;
 let overlayTileLayer = null;
 let mapLayerGroup = null;
+let userFocusLayerGroup = null;
 let lastMapBounds = null;
+let splashHideTimer = null;
+let introAnimFrameId = null;
+
+const INTRO_HUB_NODES = [
+  { label: "New Delhi Hub", nx: 0.36, ny: 0.24 },
+  { label: "Mumbai Depot", nx: 0.22, ny: 0.56 },
+  { label: "Visakhapatnam Coast", nx: 0.68, ny: 0.61 },
+  { label: "Bengaluru Hub", nx: 0.39, ny: 0.77 },
+  { label: "Chennai Port", nx: 0.58, ny: 0.78 },
+  { label: "Wayanad Sector", nx: 0.31, ny: 0.86 },
+  { label: "Kolkata East", nx: 0.78, ny: 0.42 },
+  { label: "Hyderabad Central", nx: 0.47, ny: 0.61 },
+];
+
+const INTRO_HUB_LINKS = [
+  [0, 7],
+  [1, 7],
+  [7, 2],
+  [7, 3],
+  [3, 4],
+  [3, 5],
+  [2, 6],
+  [0, 6],
+  [2, 4],
+];
+
+function restartNodeAnimation(el) {
+  if (!el) return;
+  el.style.animation = "none";
+  void el.offsetWidth;
+  el.style.animation = "";
+}
+
+function stopIntroCanvas() {
+  if (introAnimFrameId !== null) {
+    window.cancelAnimationFrame(introAnimFrameId);
+    introAnimFrameId = null;
+  }
+}
+
+function startIntroCanvas() {
+  const canvas = document.getElementById("introCanvas");
+  if (!canvas || typeof canvas.getContext !== "function") return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  stopIntroCanvas();
+
+  let width = 0;
+  let height = 0;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  const resize = () => {
+    width = window.innerWidth || 1280;
+    height = window.innerHeight || 720;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+
+  const particles = Array.from({ length: 56 }, (_, idx) => ({
+    x: ((idx * 137.5) % 100) / 100,
+    y: ((idx * 73.1) % 100) / 100,
+    vx: ((idx % 5) - 2) * 0.00018,
+    vy: -0.00015 - (idx % 4) * 0.00008,
+    radius: 1.2 + (idx % 3) * 0.9,
+    alpha: 0.28 + (idx % 5) * 0.11,
+    cyan: idx % 2 === 0,
+  }));
+
+  let startTs = null;
+
+  const renderFrame = (now) => {
+    const overlay = document.getElementById("intro-video-overlay");
+    if (!overlay || overlay.hidden) {
+      introAnimFrameId = null;
+      return;
+    }
+
+    if (startTs === null) {
+      startTs = now;
+    }
+
+    if (canvas.width !== Math.floor((window.innerWidth || 1280) * dpr)) {
+      resize();
+    }
+
+    const elapsed = Math.max(0, (now - startTs) / 1000);
+    ctx.clearRect(0, 0, width, height);
+
+    const cx = width * 0.5;
+    const cy = height * 0.48;
+    const maxRadius = Math.max(100, Math.hypot(width, height) * 0.55);
+
+    // 1. Subtle orbital rings & tactical crosshair
+    ctx.save();
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.09)";
+    ctx.lineWidth = 1;
+    [0.18, 0.34, 0.52, 0.72].forEach((ratio) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1, maxRadius * ratio), 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Expanding satellite radar pulse waves
+    for (let waveIdx = 0; waveIdx < 3; waveIdx += 1) {
+      const progress = (elapsed * 0.26 + waveIdx / 3) % 1;
+      const waveRadius = Math.max(1, progress * maxRadius * 0.85);
+      const alpha = (1 - progress) * 0.28;
+      ctx.strokeStyle =
+        waveIdx % 2 === 0
+          ? `rgba(16, 185, 129, ${alpha.toFixed(3)})`
+          : `rgba(6, 182, 212, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, waveRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Sweeping emerald/cyan radar sector
+    const sweepAngle = elapsed * 0.85;
+    const sweepGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, maxRadius * 0.72);
+    sweepGrad.addColorStop(0, "rgba(16, 185, 129, 0.20)");
+    sweepGrad.addColorStop(0.55, "rgba(6, 182, 212, 0.08)");
+    sweepGrad.addColorStop(1, "rgba(11, 17, 32, 0)");
+    ctx.fillStyle = sweepGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, maxRadius * 0.72, sweepAngle, sweepAngle + 0.65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Orbital network nodes connecting India relief hubs
+    const pts = INTRO_HUB_NODES.map((node, i) => ({
+      x: node.nx * width + Math.sin(elapsed * 0.9 + i) * 4,
+      y: node.ny * height + Math.cos(elapsed * 0.7 + i) * 4,
+      label: node.label,
+    }));
+
+    INTRO_HUB_LINKS.forEach(([aIdx, bIdx], linkIdx) => {
+      const a = pts[aIdx];
+      const b = pts[bIdx];
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.20)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Traveling telemetry packet dot along each relief link
+      const t = (elapsed * 0.42 + linkIdx * 0.17) % 1;
+      const px = a.x + (b.x - a.x) * t;
+      const py = a.y + (b.y - a.y) * t;
+      ctx.fillStyle = "rgba(110, 231, 183, 0.92)";
+      ctx.beginPath();
+      ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    pts.forEach((pt, idx) => {
+      const pulse = 3.2 + Math.sin(elapsed * 2.6 + idx) * 1.1;
+      ctx.fillStyle = "rgba(16, 185, 129, 0.25)";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pulse * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = idx % 2 === 0 ? "#34d399" : "#22d3ee";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 3. Floating data particles
+    particles.forEach((p) => {
+      p.x = (p.x + p.vx + 1) % 1;
+      p.y = (p.y + p.vy + 1) % 1;
+      ctx.fillStyle = p.cyan
+        ? `rgba(34, 211, 238, ${p.alpha})`
+        : `rgba(52, 211, 153, ${p.alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x * width, p.y * height, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    introAnimFrameId = window.requestAnimationFrame(renderFrame);
+  };
+
+  introAnimFrameId = window.requestAnimationFrame(renderFrame);
+}
+
+function dismissWelcomeSplash() {
+  const overlay = document.getElementById("intro-video-overlay");
+  if (!overlay) return;
+
+  if (splashHideTimer) {
+    window.clearTimeout(splashHideTimer);
+    splashHideTimer = null;
+  }
+
+  overlay.classList.add("splash-hidden");
+  document.body.classList.remove("splash-active");
+
+  splashHideTimer = window.setTimeout(() => {
+    overlay.hidden = true;
+    splashHideTimer = null;
+    stopIntroCanvas();
+    if (disasterMap) {
+      disasterMap.invalidateSize();
+    }
+  }, 600);
+
+  switchView("home");
+  if (!activePresetId) {
+    triggerPreset("cyclone-vizag");
+  }
+}
+
+function replayWelcomeSplash() {
+  const overlay = document.getElementById("intro-video-overlay");
+  if (!overlay) return;
+
+  if (splashHideTimer) {
+    window.clearTimeout(splashHideTimer);
+    splashHideTimer = null;
+  }
+
+  setMobileDrawer(false);
+  overlay.hidden = false;
+  document.body.classList.add("splash-active");
+  startIntroCanvas();
+
+  void overlay.offsetWidth;
+  overlay.classList.remove("splash-hidden");
+
+  overlay
+    .querySelectorAll(
+      ".svg-shield-path, .svg-heartbeat-line, .svg-radar-wave, .splash-title, .splash-subtitle, .splash-cta-btn"
+    )
+    .forEach(restartNodeAnimation);
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -552,6 +795,7 @@ function initDisasterMap() {
 
   setMapLayer("street");
   mapLayerGroup = L.layerGroup().addTo(disasterMap);
+  userFocusLayerGroup = L.layerGroup().addTo(disasterMap);
 
   // Plot default Visakhapatnam overview immediately before API calls finish
   const vizagCoords = [17.6868, 83.2185];
@@ -674,6 +918,265 @@ function renderDisasterMap(payload) {
   if (modeBadge) {
     modeBadge.textContent = `${selected.transport_mode || "SAFE"} CORRIDOR`;
   }
+}
+
+function prefillCustomLocation(placeName, lat, lon) {
+  const cleanName = String(placeName || "Custom Location").trim().slice(0, 120);
+  const zoneEl = document.getElementById("zoneName");
+  const regionEl = document.getElementById("regionCode");
+  const latEl = document.getElementById("coordLat");
+  const lonEl = document.getElementById("coordLon");
+
+  if (zoneEl) zoneEl.value = cleanName;
+  if (regionEl) regionEl.value = "CUSTOM";
+  if (latEl) latEl.value = Number(lat).toFixed(4);
+  if (lonEl) lonEl.value = Number(lon).toFixed(4);
+
+  activePresetId = null;
+  document.querySelectorAll(".preset-card").forEach((c) => {
+    c.classList.remove("active");
+    c.setAttribute("aria-pressed", "false");
+  });
+}
+
+function showMapSearchFeedback(message, { isError = false, actionLabel = null, onAction = null } = {}) {
+  const el = document.getElementById("mapSearchFeedback");
+  if (!el) return;
+  el.hidden = false;
+  el.classList.toggle("is-error", isError);
+  el.innerHTML = "";
+
+  const msgSpan = document.createElement("span");
+  msgSpan.textContent = message;
+  el.appendChild(msgSpan);
+
+  if (actionLabel && typeof onAction === "function") {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "map-dispatch-quick-btn";
+    btn.setAttribute("aria-label", actionLabel);
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", onAction);
+    el.appendChild(btn);
+  }
+}
+
+function formatShortPlaceName(displayName, fallback) {
+  if (!displayName) return fallback;
+  const parts = String(displayName)
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.slice(0, 3).join(", ") || fallback;
+}
+
+async function searchMapLocation(rawQuery) {
+  const query = String(rawQuery || "").trim();
+  if (!query) {
+    showMapSearchFeedback("Please enter a city, village, or address to search.", { isError: true });
+    return;
+  }
+
+  const searchBtn = document.getElementById("mapSearchBtn");
+  if (searchBtn) {
+    searchBtn.disabled = true;
+    searchBtn.textContent = "Searching...";
+  }
+
+  try {
+    const endpoint = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+      query
+    )}&limit=1`;
+    const res = await fetch(endpoint, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) {
+      throw new Error(`Geocoding service returned HTTP ${res.status}`);
+    }
+    const results = await res.json();
+    if (!Array.isArray(results) || results.length === 0) {
+      showMapSearchFeedback(
+        `No exact map match found for "${query}". Try adding the state or country name.`,
+        { isError: true }
+      );
+      return;
+    }
+
+    const hit = results[0];
+    const lat = Number.parseFloat(hit.lat);
+    const lon = Number.parseFloat(hit.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      throw new Error("Invalid coordinates returned by Nominatim.");
+    }
+
+    const shortLabel = formatShortPlaceName(hit.display_name, query);
+    prefillCustomLocation(shortLabel, lat, lon);
+
+    if (disasterMap && typeof L !== "undefined") {
+      if (!userFocusLayerGroup) {
+        userFocusLayerGroup = L.layerGroup().addTo(disasterMap);
+      }
+      userFocusLayerGroup.clearLayers();
+      disasterMap.flyTo([lat, lon], 13, { duration: 1.1 });
+
+      const searchIcon = L.divIcon({
+        className: "leaflet-search-pin-wrap",
+        html: '<div class="leaflet-search-pin"></div>',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+      });
+      L.marker([lat, lon], { icon: searchIcon })
+        .bindPopup(
+          `<strong>${escapeHtml(shortLabel)}</strong><br/>` +
+            `Coordinates: ${lat.toFixed(4)}, ${lon.toFixed(4)}<br/>` +
+            `Pre-filled in Custom Emergency form.`
+        )
+        .addTo(userFocusLayerGroup)
+        .openPopup();
+      lastMapBounds = L.latLngBounds([[lat, lon]]);
+    }
+
+    const caption = document.getElementById("mapStatusCaption");
+    if (caption) {
+      caption.textContent = `Pinned searched location: ${shortLabel} (${lat.toFixed(4)}, ${lon.toFixed(4)}).`;
+    }
+
+    showMapSearchFeedback(
+      `Located ${shortLabel} (${lat.toFixed(4)}, ${lon.toFixed(4)}) — Custom Emergency form updated.`,
+      {
+        actionLabel: "⚡ Dispatch Relief Here →",
+        onAction: () => {
+          switchView("home");
+          runSwarmStreaming(buildRequestFromForm());
+        },
+      }
+    );
+  } catch (err) {
+    showMapSearchFeedback(
+      `Could not reach OpenStreetMap search (${err.message}). Please try again.`,
+      { isError: true }
+    );
+  } finally {
+    if (searchBtn) {
+      searchBtn.disabled = false;
+      searchBtn.textContent = "Search";
+    }
+  }
+}
+
+function setGpsButtonLoading(loading) {
+  const btn = document.getElementById("myLocationBtn");
+  const spinner = document.getElementById("gpsSpinner");
+  const label = document.getElementById("gpsBtnLabel");
+  if (btn) btn.disabled = loading;
+  if (spinner) spinner.hidden = !loading;
+  if (label) label.textContent = loading ? "Locating..." : "📍 My Current Location";
+}
+
+function locateUserGps() {
+  if (!navigator.geolocation) {
+    showMapSearchFeedback(
+      "GPS geolocation is not supported by this browser. Please search your city above.",
+      { isError: true }
+    );
+    return;
+  }
+
+  setGpsButtonLoading(true);
+  showMapSearchFeedback("Requesting GPS coordinates from your device...");
+
+  navigator.geolocation.getCurrentPosition(
+    async (position) => {
+      const lat = position.coords.latitude;
+      const lon = position.coords.longitude;
+      const accuracy = position.coords.accuracy;
+      let areaName = `GPS Location (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+
+      if (disasterMap && typeof L !== "undefined") {
+        if (!userFocusLayerGroup) {
+          userFocusLayerGroup = L.layerGroup().addTo(disasterMap);
+        }
+        userFocusLayerGroup.clearLayers();
+        disasterMap.flyTo([lat, lon], 14, { duration: 1.2 });
+
+        L.circle([lat, lon], {
+          color: "#10b981",
+          fillColor: "#34d399",
+          fillOpacity: 0.16,
+          weight: 2,
+          radius: Math.max(120, Math.min(accuracy || 400, 3000)),
+        }).addTo(userFocusLayerGroup);
+
+        const gpsIcon = L.divIcon({
+          className: "leaflet-gps-pin-wrap",
+          html: '<div class="leaflet-gps-pin"><span class="gps-pulse"></span><span class="gps-core"></span></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+
+        const gpsMarker = L.marker([lat, lon], { icon: gpsIcon })
+          .bindPopup(
+            `<strong>Your Current Location</strong><br/>` +
+              `Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}<br/>Resolving area name...`
+          )
+          .addTo(userFocusLayerGroup)
+          .openPopup();
+        lastMapBounds = L.latLngBounds([[lat, lon]]);
+
+        try {
+          const revUrl = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+            lat
+          )}&lon=${encodeURIComponent(lon)}`;
+          const revRes = await fetch(revUrl, { headers: { Accept: "application/json" } });
+          if (revRes.ok) {
+            const revData = await revRes.json();
+            if (revData && revData.display_name) {
+              areaName = formatShortPlaceName(revData.display_name, areaName);
+            }
+          }
+        } catch {
+          // Keep coordinate fallback areaName if reverse geocoding is offline
+        }
+
+        gpsMarker.setPopupContent(
+          `<strong>Your Current Location</strong><br/>` +
+            `${escapeHtml(areaName)}<br/>` +
+            `Coords: ${lat.toFixed(5)}, ${lon.toFixed(5)}`
+        );
+      }
+
+      prefillCustomLocation(areaName, lat, lon);
+      setGpsButtonLoading(false);
+
+      const caption = document.getElementById("mapStatusCaption");
+      if (caption) {
+        caption.textContent = `GPS locked on Your Current Location: ${areaName} (${lat.toFixed(4)}, ${lon.toFixed(4)}).`;
+      }
+
+      showMapSearchFeedback(
+        `GPS locked: ${areaName} (${lat.toFixed(4)}, ${lon.toFixed(4)}) — Custom Emergency form updated.`,
+        {
+          actionLabel: "⚡ Run AI Relief Plan Here →",
+          onAction: () => {
+            switchView("home");
+            runSwarmStreaming(buildRequestFromForm());
+          },
+        }
+      );
+    },
+    (geoErr) => {
+      setGpsButtonLoading(false);
+      let friendlyMsg = "Unable to retrieve your current GPS location.";
+      if (geoErr && geoErr.code === geoErr.PERMISSION_DENIED) {
+        friendlyMsg =
+          "GPS location permission was denied. Allow location access in your browser or search a city above.";
+      } else if (geoErr && geoErr.code === geoErr.TIMEOUT) {
+        friendlyMsg = "GPS location request timed out. Please try again or search your city above.";
+      }
+      showMapSearchFeedback(friendlyMsg, { isError: true });
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+  );
 }
 
 function renderInitialAgentCards(activeId = null, completedSteps = {}) {
@@ -1250,6 +1753,31 @@ async function bootstrapDashboard() {
   renderPresets(presetsCache);
   initDisasterMap();
   renderSafetyChecklist("Earthquake");
+  startIntroCanvas();
+
+  // Welcome splash Get Started & Replay Intro controls
+  const getStartedBtn = document.getElementById("splashGetStartedBtn");
+  if (getStartedBtn) {
+    getStartedBtn.addEventListener("click", dismissWelcomeSplash);
+  }
+  const replayIntroBtn = document.getElementById("replayIntroBtn");
+  if (replayIntroBtn) {
+    replayIntroBtn.addEventListener("click", replayWelcomeSplash);
+  }
+
+  // Map Location Search Bar & GPS Current Location button
+  const mapSearchForm = document.getElementById("mapSearchForm");
+  if (mapSearchForm) {
+    mapSearchForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("mapSearchInput");
+      searchMapLocation(input ? input.value : "");
+    });
+  }
+  const myLocationBtn = document.getElementById("myLocationBtn");
+  if (myLocationBtn) {
+    myLocationBtn.addEventListener("click", locateUserGps);
+  }
 
   // Map tile layer pills (Street / Satellite)
   document.querySelectorAll(".map-layer-pill[data-map-layer]").forEach((btn) => {
