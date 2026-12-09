@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.data.logistics_catalog import WAREHOUSES
 from app.data.scenarios import PRESET_SCENARIOS, get_preset_by_id
+from app.db.supabase_client import dispatch_repository
 from app.models.schemas import DisasterRequest, PresetScenario, SwarmRunResponse
 from app.services.orchestrator import SwarmOrchestrator
 
@@ -26,7 +27,7 @@ app = FastAPI(
     ),
 )
 
-orchestrator = SwarmOrchestrator()
+orchestrator = SwarmOrchestrator(repository=dispatch_repository)
 
 
 @app.middleware("http")
@@ -63,10 +64,11 @@ def favicon() -> Response:
 
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
-    """Return service health and Google Services integration diagnostics."""
+    """Return service health, Google Services diagnostics, and database storage mode."""
     return {
         "status": "ok",
         "service": "lifeline-ai",
+        "database_mode": dispatch_repository.storage_mode,
         "google_services": orchestrator.ai_service.get_status().model_dump(mode="json"),
     }
 
@@ -94,6 +96,17 @@ def get_telemetry() -> dict[str, Any]:
         ],
         "approval_log": [e.model_dump(mode="json") for e in orchestrator.approval_log],
         "google_services": orchestrator.ai_service.get_status().model_dump(mode="json"),
+    }
+
+
+@app.get("/api/dispatches")
+def list_recent_dispatches(limit: int = 10) -> dict[str, Any]:
+    """Fetch the 10 most recent autonomous dispatches ordered by created_at descending."""
+    dispatches = dispatch_repository.list_recent_dispatches(limit=limit)
+    return {
+        "storage_mode": dispatch_repository.storage_mode,
+        "count": len(dispatches),
+        "dispatches": dispatches,
     }
 
 

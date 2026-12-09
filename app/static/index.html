@@ -347,6 +347,49 @@
     </section>
   </main>
 
+  <!-- Full-Width Persisted History Panel -->
+  <section class="history-shell" aria-label="Recent Autonomous Dispatches Live Database History">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Recent Autonomous Dispatches (Live Database)</h2>
+          <p class="panel-caption">Last 10 relief dispatches persisted to Supabase <code>relief_dispatches</code> (with automatic in-memory fallback)</p>
+        </div>
+        <div class="order-badges">
+          <span class="badge badge-muted" id="dbStorageBadge">DB: Checking...</span>
+          <button
+            type="button"
+            class="btn-secondary"
+            id="refreshDispatchesBtn"
+            aria-label="Refresh recent autonomous dispatches from live database"
+          >
+            Refresh History
+          </button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="dbHistoryTable">
+          <thead>
+            <tr>
+              <th scope="col">Created At (UTC)</th>
+              <th scope="col">Scenario</th>
+              <th scope="col">Location</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Supply Match</th>
+              <th scope="col">Safe Route &amp; ETA</th>
+              <th scope="col">Dispatch Order</th>
+            </tr>
+          </thead>
+          <tbody id="dbHistoryBody">
+            <tr>
+              <td colspan="7" class="empty-cell">Loading recent autonomous dispatches...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -143,9 +143,32 @@ body {
   display: grid;
   grid-template-columns: 390px 1fr;
   gap: 1.25rem;
-  padding: 1.25rem 1.5rem 2.5rem;
+  padding: 1.25rem 1.5rem 1.25rem;
   max-width: 1680px;
   margin: 0 auto;
+}
+
+.history-shell {
+  padding: 0 1.5rem 2.5rem;
+  max-width: 1680px;
+  margin: 0 auto;
+}
+
+.btn-secondary {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.34rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.btn-secondary:hover {
+  border-color: var(--accent-cyan);
+  background: #1a263c;
 }
 
 @media (max-width: 1120px) {

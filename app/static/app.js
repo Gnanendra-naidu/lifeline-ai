@@ -439,6 +439,7 @@ async function runSwarmStreaming(requestPayload) {
             renderApprovalLog(payload.approval_log || []);
             runMeta.textContent = `Run ${payload.run_id} • Mode: ${payload.execution_mode}`;
             setSwarmPill("DISPATCH READY", false);
+            await fetchRecentDispatches();
           }
         }
       }
@@ -495,12 +496,82 @@ function renderPresets(presets) {
   });
 }
 
+function renderRecentDispatches(payload) {
+  const tbody = document.getElementById("dbHistoryBody");
+  const badge = document.getElementById("dbStorageBadge");
+  const mode = payload.storage_mode || "in_memory_fallback";
+  const rows = payload.dispatches || [];
+
+  if (mode === "supabase") {
+    badge.textContent = `DB: Supabase Connected (${rows.length})`;
+    badge.className = "badge badge-safe";
+  } else {
+    badge.textContent = `DB: In-Memory Fallback (${rows.length})`;
+    badge.className = "badge badge-info";
+  }
+
+  if (!rows.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">No persisted dispatches yet. Launch a scenario above to store the first record.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((row) => {
+      const ts = row.created_at
+        ? new Date(row.created_at).toISOString().replace("T", " ").slice(0, 19)
+        : "--";
+      const sev = String(row.severity || "HIGH");
+      const sevClass =
+        sev === "CRITICAL" ? "badge-danger" : sev === "HIGH" ? "badge-caution" : "badge-info";
+      const supply = row.supply_allocation || {};
+      const route = row.safe_route || {};
+      const selectedRoute = route.selected_corridor || {};
+      const order = row.dispatch_order || {};
+      const approved = order.approval_status === "AUTO_APPROVED";
+
+      return `
+        <tr>
+          <td><code>${escapeHtml(ts)}</code></td>
+          <td><strong>${escapeHtml(row.scenario_name)}</strong></td>
+          <td>${escapeHtml(row.location)}</td>
+          <td><span class="badge ${sevClass}">${escapeHtml(sev)}</span></td>
+          <td>${escapeHtml(supply.overall_fulfillment_pct ?? "--")}% (${escapeHtml(
+        supply.total_allocated_weight_kg ?? "--"
+      )} kg)</td>
+          <td>${escapeHtml(selectedRoute.corridor_name || order.selected_corridor_name || "--")} (${escapeHtml(
+        route.eta_minutes ?? order.eta_minutes ?? "--"
+      )} min)</td>
+          <td>
+            <code>${escapeHtml(order.dispatch_id || row.dispatch_id || "--")}</code>
+            <span class="badge ${approved ? "badge-safe" : "badge-caution"}">${escapeHtml(
+        order.approval_status || "--"
+      )}</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+async function fetchRecentDispatches() {
+  try {
+    const res = await fetch("/api/dispatches");
+    if (!res.ok) return;
+    const data = await res.json();
+    renderRecentDispatches(data);
+  } catch {
+    // Keep existing table rows if transient fetch fails
+  }
+}
+
 async function bootstrapDashboard() {
   renderInitialAgentCards();
 
-  const [presetsRes, telemetryRes] = await Promise.all([
+  const [presetsRes, telemetryRes, dispatchesRes] = await Promise.all([
     fetch("/api/presets"),
     fetch("/api/telemetry"),
+    fetch("/api/dispatches"),
   ]);
 
   presetsCache = await presetsRes.json();
@@ -510,6 +581,15 @@ async function bootstrapDashboard() {
   renderGoogleStatus(telemetry.google_services);
   renderTelemetry(telemetry.fleet_telemetry || []);
   renderApprovalLog(telemetry.approval_log || []);
+
+  if (dispatchesRes.ok) {
+    renderRecentDispatches(await dispatchesRes.json());
+  }
+
+  const refreshBtn = document.getElementById("refreshDispatchesBtn");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", fetchRecentDispatches);
+  }
 
   const form = document.getElementById("customRequestForm");
   form.addEventListener("input", (e) => {

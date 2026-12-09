@@ -13,6 +13,7 @@ from app.agents.route_navigator import RouteNavigatorAgent
 from app.agents.supply_atlas import SupplyAtlasAgent
 from app.agents.weather_sentinel import WeatherSentinelAgent
 from app.data.logistics_catalog import get_initial_fleet
+from app.db.supabase_client import ReliefDispatchRepository, dispatch_repository
 from app.models.schemas import (
     ApprovalLogEntry,
     DisasterRequest,
@@ -25,9 +26,14 @@ from app.services.google_ai import GoogleAIService
 class SwarmOrchestrator:
     """Coordinates Weather Sentinel -> Supply Atlas -> Route Navigator -> Dispatch Commander."""
 
-    def __init__(self, ai_service: GoogleAIService | None = None) -> None:
-        """Initialize the four disaster relief agents and session state."""
+    def __init__(
+        self,
+        ai_service: GoogleAIService | None = None,
+        repository: ReliefDispatchRepository | None = None,
+    ) -> None:
+        """Initialize the four disaster relief agents, repository, and session state."""
         self.ai_service = ai_service or GoogleAIService()
+        self.repository = repository or dispatch_repository
         self.weather_agent = WeatherSentinelAgent(self.ai_service)
         self.supply_agent = SupplyAtlasAgent(self.ai_service)
         self.route_agent = RouteNavigatorAgent(self.ai_service)
@@ -63,7 +69,7 @@ class SwarmOrchestrator:
         self._approval_log = self._approval_log[:25]
 
         google_status = self.ai_service.get_status()
-        return SwarmRunResponse(
+        response = SwarmRunResponse(
             run_id=f"RUN-{uuid4().hex[:8].upper()}",
             executed_at=datetime.now(UTC),
             execution_mode=google_status.active_mode,
@@ -77,6 +83,8 @@ class SwarmOrchestrator:
             approval_log=self.approval_log,
             google_services=google_status,
         )
+        self.repository.save_dispatch(response)
+        return response
 
     async def stream_swarm(self, request: DisasterRequest) -> AsyncIterator[str]:
         """Yield Server-Sent Events (SSE) as each agent completes in real time."""
@@ -167,6 +175,7 @@ class SwarmOrchestrator:
             approval_log=self.approval_log,
             google_services=google_status,
         )
+        self.repository.save_dispatch(final_response)
         yield format_sse(
             "agent_completed",
             {

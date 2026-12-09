@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 import re
+from types import SimpleNamespace
+from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app.agents.dispatch_commander import DispatchCommanderAgent
+from app.agents.route_navigator import RouteNavigatorAgent
+from app.agents.supply_atlas import SupplyAtlasAgent
+from app.agents.weather_sentinel import WeatherSentinelAgent
+from app.data.scenarios import get_preset_by_id
+from app.db.supabase_client import ReliefDispatchRepository, dispatch_repository
 from app.main import app
+from app.models.schemas import SwarmRunResponse
+from app.services.google_ai import GoogleAIService
 
 
 def test_invalid_inputs_rejected_with_422() -> None:
@@ -103,3 +113,121 @@ def test_security_headers_and_accessibility_attributes() -> None:
     assert len(controls) >= 12
     for tag in controls:
         assert "aria-label=" in tag, f"Missing aria-label on control: {tag}"
+    assert "Recent Autonomous Dispatches (Live Database)" in html
+
+
+def test_dispatches_endpoint_persists_and_orders_most_recent() -> None:
+    """Verify dispatches persist to fallback store and GET /api/dispatches returns newest."""
+    dispatch_repository.clear_fallback()
+    client = TestClient(app)
+
+    r1 = client.post("/api/dispatch/preset/cyclone-vizag")
+    assert r1.status_code == 200
+    r2 = client.post("/api/dispatch/preset/flood-bengaluru")
+    assert r2.status_code == 200
+
+    res = client.get("/api/dispatches")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["storage_mode"] == "in_memory_fallback"
+    assert body["count"] >= 2
+    dispatches = body["dispatches"]
+    assert dispatches[0]["scenario_name"] == "Urban Flash Flood - Bengaluru"
+    assert dispatches[1]["scenario_name"] == "Coastal Cyclone Relief - Visakhapatnam"
+    for row in dispatches[:2]:
+        for key in (
+            "scenario_name",
+            "location",
+            "severity",
+            "weather_report",
+            "supply_allocation",
+            "safe_route",
+            "dispatch_order",
+        ):
+            assert key in row
+
+
+def test_supabase_client_insert_and_query_with_mock_client() -> None:
+    """Verify ReliefDispatchRepository writes to and queries relief_dispatches table."""
+    stored_rows: list[dict[str, Any]] = []
+
+    class FakeTableQuery:
+        """Minimal mock of Supabase PostgREST table query builder."""
+
+        def __init__(self, table_name: str) -> None:
+            """Capture target table name."""
+            self.table_name = table_name
+            self._limit = 10
+
+        def insert(self, payload: dict[str, Any]) -> FakeTableQuery:
+            """Store inserted row and return self for chaining."""
+            stored_rows.append(payload)
+            self._inserted = [payload]
+            return self
+
+        def select(self, _columns: str) -> FakeTableQuery:
+            """Accept column projection."""
+            return self
+
+        def order(self, _col: str, desc: bool = False) -> FakeTableQuery:
+            """Accept sort order."""
+            self._desc = desc
+            return self
+
+        def limit(self, count: int) -> FakeTableQuery:
+            """Store row limit."""
+            self._limit = count
+            return self
+
+        def execute(self) -> SimpleNamespace:
+            """Return stored rows in reverse chronological order."""
+            if hasattr(self, "_inserted"):
+                return SimpleNamespace(data=self._inserted)
+            ordered = sorted(
+                stored_rows,
+                key=lambda item: str(item.get("created_at", "")),
+                reverse=getattr(self, "_desc", True),
+            )
+            return SimpleNamespace(data=ordered[: self._limit])
+
+    class FakeSupabaseClient:
+        """Mock Supabase client exposing `.table(name)`."""
+
+        def table(self, name: str) -> FakeTableQuery:
+            """Return FakeTableQuery for the requested table."""
+            assert name == "relief_dispatches"
+            return FakeTableQuery(name)
+
+    preset = get_preset_by_id("landslide-wayanad")
+    assert preset is not None
+    weather, w_step = WeatherSentinelAgent().analyze(preset.request)
+    supply, fleet, s_step = SupplyAtlasAgent().allocate(preset.request, weather)
+    route, r_step = RouteNavigatorAgent().evaluate_routes(preset.request, weather, supply)
+    order, d_step = DispatchCommanderAgent().issue_dispatch(
+        preset.request, weather, supply, route
+    )
+
+    run_resp = SwarmRunResponse(
+        run_id="RUN-MOCK-01",
+        executed_at=order.generated_at,
+        execution_mode="deterministic_fallback",
+        request=preset.request,
+        weather_report=weather,
+        supply_report=supply,
+        route_report=route,
+        dispatch_order=order,
+        reasoning_steps=[w_step, s_step, r_step, d_step],
+        fleet_telemetry=fleet,
+        approval_log=[order.audit_entry],
+        google_services=GoogleAIService().get_status(),
+    )
+
+    repo = ReliefDispatchRepository(client=FakeSupabaseClient())
+    assert repo.is_supabase_active is True
+    assert repo.storage_mode == "supabase"
+
+    saved = repo.save_dispatch(run_resp)
+    assert saved["scenario_name"] == "Landslide Medical Airlift - Wayanad"
+    fetched = repo.list_recent_dispatches(limit=10)
+    assert len(fetched) == 1
+    assert fetched[0]["dispatch_order"]["dispatch_id"] == order.dispatch_id
