@@ -328,11 +328,14 @@ def test_sidebar_navigation_and_safety_instructions_card() -> None:
 
 
 def test_vercel_rewrites_satellite_layers_and_day_night_mode() -> None:
-    """Verify vercel.json rewrites, 3 Leaflet tile layers, and Day/Night mode persistence."""
+    """Verify vercel.json static/API routes, 3 Leaflet tile layers, and Day/Night mode."""
     vercel_cfg = json.loads(Path("vercel.json").read_text(encoding="utf-8"))
-    rewrites = vercel_cfg.get("rewrites", [])
-    assert {"source": "/static/(.*)", "destination": "/app/static/$1"} in rewrites
-    assert {"source": "/(.*)", "destination": "/app/static/index.html"} in rewrites
+    builds = vercel_cfg.get("builds", [])
+    assert {"src": "app/static/**", "use": "@vercel/static"} in builds
+    routes = vercel_cfg.get("routes", [])
+    assert {"src": "/api/(.*)", "dest": "/app/main.py"} in routes
+    assert {"src": "/static/(.*)", "dest": "/app/static/$1"} in routes
+    assert {"src": "/(.*)", "dest": "/app/static/index.html"} in routes
 
     client = TestClient(app)
     html = client.get("/").text
@@ -341,6 +344,7 @@ def test_vercel_rewrites_satellite_layers_and_day_night_mode() -> None:
     assert 'data-map-layer="street"' in html
     assert 'data-map-layer="satellite"' in html
     assert 'data-map-layer="night"' in html
+    assert "https://lifeline-ai-api.onrender.com" in html
 
     js = client.get("/static/app.js").text
     assert "World_Imagery/MapServer/tile" in js

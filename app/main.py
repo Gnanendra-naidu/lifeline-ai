@@ -63,8 +63,11 @@ if STATIC_DIR.exists():
 @app.get("/", include_in_schema=False)
 def serve_dashboard() -> FileResponse:
     """Serve the LifeLine AI Emergency Operations Center dashboard."""
-    index_path = STATIC_DIR / "index.html"
+    index_path = Path(__file__).resolve().parent / "static" / "index.html"
     if not index_path.exists():
+        fallback_path = Path("app/static/index.html")
+        if fallback_path.exists():
+            return FileResponse(str(fallback_path))
         raise HTTPException(status_code=404, detail="Dashboard UI not found.")
     return FileResponse(str(index_path))
 
