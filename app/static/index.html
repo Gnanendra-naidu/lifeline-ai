@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LifeLine AI — Autonomous Disaster Relief Swarm</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700' font-size='28'%3ELL%3C/text%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand-cluster">
+      <div class="brand-emblem" aria-hidden="true">
+        <span class="pulse-ring"></span>
+        <span>LL</span>
+      </div>
+      <div>
+        <h1>LifeLine AI <span class="version-tag">SWARM EOC v2.0</span></h1>
+        <p class="subtitle">Autonomous Multi-Agent Disaster Relief &amp; Logistics Command</p>
+      </div>
+    </div>
+    <div class="google-status-bar" id="googleStatusBar" aria-live="polite" aria-label="Google Services and Swarm Status">
+      <span class="service-pill" id="pillGemini">Gemini GenAI: Checking...</span>
+      <span class="service-pill" id="pillMaps">Google Maps Routes: Checking...</span>
+      <span class="service-pill pill-live" id="pillSwarmState">SWARM READY</span>
+    </div>
+  </header>
+
+  <main class="dashboard-shell">
+    <!-- Left Column: One-Click Presets & Custom Disaster Request Form -->
+    <section class="control-column" aria-label="Scenario Controls and Disaster Request Form">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>One-Click Disaster Scenarios</h2>
+            <p class="panel-caption">Launch the 4-agent autonomous swarm immediately on a realistic crisis</p>
+          </div>
+          <span class="badge badge-info">3 PRESETS</span>
+        </div>
+        <div class="preset-grid" id="presetGrid" role="group" aria-label="One-Click Disaster Preset Scenarios">
+          <!-- Populated dynamically from /api/presets -->
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Custom Disaster Request</h2>
+            <p class="panel-caption">Configure zone parameters, severity, and emergency supply needs</p>
+          </div>
+        </div>
+        <form id="customRequestForm" class="request-form" aria-label="Custom Disaster Request Form">
+          <div class="form-row">
+            <label for="zoneName">
+              Disaster Zone / City
+              <input
+                type="text"
+                id="zoneName"
+                name="zone_name"
+                value="Visakhapatnam Coastal Shelters"
+                aria-label="Disaster Zone or City"
+                required
+              />
+            </label>
+            <label for="regionCode">
+              Region Code
+              <select id="regionCode" name="region_code" aria-label="Region Code">
+                <option value="VIZAG">VIZAG (Andhra Coast)</option>
+                <option value="BLR">BLR (Bengaluru Basin)</option>
+                <option value="WAYANAD">WAYANAD (Western Ghats)</option>
+                <option value="CUSTOM">CUSTOM (Dynamic Vector)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label for="disasterType">
+              Disaster Type
+              <select id="disasterType" name="disaster_type" aria-label="Disaster Type">
+                <option value="CYCLONE">Cyclone</option>
+                <option value="FLASH_FLOOD">Flash Flood</option>
+                <option value="LANDSLIDE">Landslide</option>
+                <option value="EARTHQUAKE">Earthquake</option>
+                <option value="WILDFIRE">Wildfire</option>
+              </select>
+            </label>
+            <label for="severityHint">
+              Severity Hint
+              <select id="severityHint" name="severity_hint" aria-label="Severity Hint">
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="HIGH">HIGH</option>
+                <option value="MODERATE">MODERATE</option>
+                <option value="LOW">LOW</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-row form-row-3">
+            <label for="coordLat">
+              Latitude
+              <input
+                type="number"
+                step="0.0001"
+                min="-90"
+                max="90"
+                id="coordLat"
+                name="lat"
+                value="17.8861"
+                aria-label="Disaster Latitude"
+                required
+              />
+            </label>
+            <label for="coordLon">
+              Longitude
+              <input
+                type="number"
+                step="0.0001"
+                min="-180"
+                max="180"
+                id="coordLon"
+                name="lon"
+                value="83.4454"
+                aria-label="Disaster Longitude"
+                required
+              />
+            </label>
+            <label for="affectedPop">
+              Affected Pop.
+              <input
+                type="number"
+                min="1"
+                max="5000000"
+                id="affectedPop"
+                name="affected_population"
+                value="18500"
+                aria-label="Affected Population"
+                required
+              />
+            </label>
+          </div>
+
+          <fieldset class="supplies-fieldset">
+            <legend class="fieldset-title">Emergency Supply Demand</legend>
+            <div class="form-row">
+              <label for="medicalKits">
+                Medical Kits (units)
+                <input
+                  type="number"
+                  min="0"
+                  id="medicalKits"
+                  name="medical_kits"
+                  value="140"
+                  aria-label="Requested Medical Kits in units"
+                  required
+                />
+              </label>
+              <label for="cleanWater">
+                Clean Water (liters)
+                <input
+                  type="number"
+                  min="0"
+                  id="cleanWater"
+                  name="clean_water_liters"
+                  value="9500"
+                  aria-label="Requested Clean Water in liters"
+                  required
+                />
+              </label>
+            </div>
+            <div class="form-row">
+              <label for="foodRations">
+                Food Rations (packs)
+                <input
+                  type="number"
+                  min="0"
+                  id="foodRations"
+                  name="food_rations"
+                  value="4200"
+                  aria-label="Requested Food Rations in packs"
+                  required
+                />
+              </label>
+              <label for="generators">
+                Generators (5kVA)
+                <input
+                  type="number"
+                  min="0"
+                  id="generators"
+                  name="generators"
+                  value="16"
+                  aria-label="Requested Portable 5kVA Generators"
+                  required
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <label for="specialNotes">
+            Field Notes / Ground Intelligence
+            <textarea
+              id="specialNotes"
+              name="special_notes"
+              rows="2"
+              aria-label="Field Notes and Ground Intelligence"
+              placeholder="Optional road closures, bridge damage, or airlift triggers..."
+            ></textarea>
+          </label>
+
+          <button
+            type="submit"
+            class="btn-primary"
+            id="launchSwarmBtn"
+            aria-label="Launch Autonomous Swarm for Custom Disaster Request"
+          >
+            Launch Autonomous Swarm
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right Column: Real-Time Agent Cards, Dispatch Order, Route Badges, Supply Table, Telemetry & Approval Log -->
+    <section class="operations-column" aria-label="Autonomous Swarm Operations Dashboard">
+      <!-- 1. Real-Time Step-by-Step Agent Reasoning Cards -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Real-Time Multi-Agent Reasoning Pipeline</h2>
+            <p class="panel-caption">Live execution across Weather Sentinel → Supply Atlas → Route Navigator → Dispatch Commander</p>
+          </div>
+          <span class="mono-meta" id="runMetaLabel">Awaiting mission trigger</span>
+        </div>
+        <div class="agents-grid" id="agentCardsGrid" aria-live="polite">
+          <!-- 4 modular agent cards rendered here -->
+        </div>
+      </div>
+
+      <!-- 2. Dispatch Commander Synthesis & Action Plan -->
+      <div class="panel" id="dispatchOrderPanel" aria-live="polite">
+        <div class="panel-header">
+          <div>
+            <h2>Autonomous Dispatch Order &amp; Action Plan</h2>
+            <p class="panel-caption">Synthesized executive relief order, vehicle assignment, and phased response</p>
+          </div>
+          <div class="order-badges" id="orderBadges">
+            <span class="badge badge-muted">NO ACTIVE ORDER</span>
+          </div>
+        </div>
+        <div id="dispatchOrderBody" class="dispatch-body empty-state">
+          Select a one-click disaster preset or submit the custom request form to trigger autonomous dispatch synthesis.
+        </div>
+      </div>
+
+      <!-- 3. Safe Route Hazard Badges & Corridor Analysis -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Safe Route Evaluation &amp; Hazard Badges</h2>
+            <p class="panel-caption">Avoided road blockages, weather-adjusted ETAs, and Google Maps corridor links</p>
+          </div>
+          <span class="badge badge-muted" id="routeEtaBadge">ETA: --</span>
+        </div>
+        <div id="routePanelBody" class="route-body empty-state">
+          Route Navigator will score candidate road, amphibious, and aerial corridors upon swarm launch.
+        </div>
+      </div>
+
+      <!-- 4. Supply Allocation Table -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Supply Allocation &amp; Warehouse Matching</h2>
+            <p class="panel-caption">Regional stockpile matching across medical kits, water, food rations, and generators</p>
+          </div>
+          <span class="badge badge-muted" id="supplySummaryBadge">Fulfillment: --</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="supplyTable">
+            <thead>
+              <tr>
+                <th scope="col">Relief Item</th>
+                <th scope="col">Requested</th>
+                <th scope="col">Allocated</th>
+                <th scope="col">Warehouse Hub</th>
+                <th scope="col">Weight (kg)</th>
+                <th scope="col">Fulfillment</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="supplyTableBody">
+              <tr>
+                <td colspan="7" class="empty-cell">No supply allocations computed yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 5. Vehicle Telemetry Status -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Vehicle Telemetry Status</h2>
+            <p class="panel-caption">Live regional fleet load utilization, fuel/battery reserves, GPS &amp; mission state</p>
+          </div>
+          <span class="badge badge-muted" id="fleetActiveBadge">Fleet Standby</span>
+        </div>
+        <div class="telemetry-grid" id="telemetryGrid">
+          <!-- Populated from /api/telemetry and swarm runs -->
+        </div>
+      </div>
+
+      <!-- 6. Autonomous Dispatch Approval Log -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Autonomous Dispatch Approval Log</h2>
+            <p class="panel-caption">Immutable audit trail of policy gates, assigned callsigns, and approval rationales</p>
+          </div>
+          <span class="badge badge-info" id="approvalCountBadge">0 ENTRIES</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="approvalLogTable">
+            <thead>
+              <tr>
+                <th scope="col">Dispatch ID</th>
+                <th scope="col">Timestamp (UTC)</th>
+                <th scope="col">Zone</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Approval</th>
+                <th scope="col">Corridor &amp; ETA</th>
+                <th scope="col">Assigned Callsigns</th>
+                <th scope="col">Rationale</th>
+              </tr>
+            </thead>
+            <tbody id="approvalLogBody">
+              <tr>
+                <td colspan="8" class="empty-cell">No autonomous dispatches logged in this session yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
