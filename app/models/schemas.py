@@ -209,6 +209,7 @@ class SupplyAtlasReport(BaseModel):
     selected_hub_ids: list[str]
     primary_warehouse_id: str
     primary_warehouse_name: str
+    primary_warehouse_coordinates: Coordinates | None = None
     allocations: list[SupplyAllocationItem]
     assigned_vehicles: list[VehicleTelemetry]
     total_requested_weight_kg: float
@@ -233,6 +234,7 @@ class CorridorEvaluation(BaseModel):
     corridor_name: str
     origin_warehouse_id: str
     origin_name: str
+    origin_coordinates: Coordinates | None = None
     transport_mode: str  # "ROAD" | "AMPHIBIOUS" | "AIR"
     distance_km: float = Field(..., gt=0.0)
     eta_minutes: int = Field(..., gt=0)

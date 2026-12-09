@@ -46,9 +46,17 @@ const PRESET_UI_COPY = {
   },
 };
 
+const FALLBACK_COORDS = {
+  "cyclone-vizag": [17.6868, 83.2185],
+  "flood-bengaluru": [12.9716, 77.5946],
+  "landslide-wayanad": [11.6854, 76.132],
+};
+
 let presetsCache = [];
 let activePresetId = null;
 let slowNoticeCount = 0;
+let disasterMap = null;
+let mapLayerGroup = null;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -205,6 +213,135 @@ function renderExecutiveSummary(payload) {
     : "FLAGGED FOR REVIEW";
   document.getElementById("boxDispatchDetail").textContent =
     `Order ${order.dispatch_id} (${order.priority_level}) — ${order.approval_rationale}`;
+}
+
+function initDisasterMap() {
+  const mapEl = document.getElementById("disasterMap");
+  if (!mapEl || typeof L === "undefined") {
+    const caption = document.getElementById("mapStatusCaption");
+    if (caption) {
+      caption.textContent = "Map tiles unavailable offline — route coordinates remain active in the summary above.";
+    }
+    return;
+  }
+
+  disasterMap = L.map("disasterMap", {
+    center: [14.5, 79.0],
+    zoom: 6,
+    scrollWheelZoom: false,
+  });
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 18,
+  }).addTo(disasterMap);
+
+  mapLayerGroup = L.layerGroup().addTo(disasterMap);
+}
+
+function renderDisasterMap(payload) {
+  if (!disasterMap || !mapLayerGroup || typeof L === "undefined") return;
+
+  mapLayerGroup.clearLayers();
+
+  const req = payload.request || {};
+  const weather = payload.weather_report || {};
+  const supply = payload.supply_report || {};
+  const route = payload.route_report || {};
+  const selected = route.selected_corridor || {};
+
+  const fallback = FALLBACK_COORDS[req.scenario_id] || [17.6868, 83.2185];
+  const disasterCoords =
+    req.coordinates && Number.isFinite(req.coordinates.lat) && Number.isFinite(req.coordinates.lon)
+      ? [req.coordinates.lat, req.coordinates.lon]
+      : fallback;
+
+  const originObj = selected.origin_coordinates || supply.primary_warehouse_coordinates;
+  const depotCoords =
+    originObj && Number.isFinite(originObj.lat) && Number.isFinite(originObj.lon)
+      ? [originObj.lat, originObj.lon]
+      : [disasterCoords[0] - 0.18, disasterCoords[1] - 0.18];
+
+  const blockedText =
+    weather.blocked_roads && weather.blocked_roads.length
+      ? weather.blocked_roads.join(", ")
+      : "None reported";
+
+  // 1. Red pulsing impact circle & disaster marker
+  L.circle(disasterCoords, {
+    color: "#dc2626",
+    fillColor: "#ef4444",
+    fillOpacity: 0.18,
+    weight: 2,
+    radius: 5500,
+  }).addTo(mapLayerGroup);
+
+  const disasterIcon = L.divIcon({
+    className: "leaflet-disaster-pin-wrap",
+    html: '<div class="leaflet-disaster-pin"><span class="pin-pulse"></span><span class="pin-core"></span></div>',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+
+  const presetCopy = req.scenario_id ? PRESET_UI_COPY[req.scenario_id] : null;
+  const hazardTitle = presetCopy ? presetCopy.shortTitle : req.zone_name || "Disaster Zone";
+  L.marker(disasterCoords, { icon: disasterIcon })
+    .bindPopup(
+      `<strong>${escapeHtml(hazardTitle)}</strong><br/>` +
+        `Severity: <strong>${escapeHtml(weather.risk_severity || "HIGH")}</strong><br/>` +
+        `Condition: ${escapeHtml(weather.condition || "Active Emergency")}<br/>` +
+        `Blocked roads: ${escapeHtml(blockedText)}`
+    )
+    .addTo(mapLayerGroup)
+    .openPopup();
+
+  // 2. Blue relief depot supply marker
+  const depotIcon = L.divIcon({
+    className: "leaflet-depot-pin-wrap",
+    html: '<div class="leaflet-depot-pin"></div>',
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+  });
+  const depotName = selected.origin_name || supply.primary_warehouse_name || "Relief Supply Depot";
+  L.marker(depotCoords, { icon: depotIcon })
+    .bindPopup(
+      `<strong>${escapeHtml(depotName)}</strong><br/>` +
+        `Cargo dispatched: ${Math.round(Number(supply.total_allocated_weight_kg || 0)).toLocaleString()} kg`
+    )
+    .addTo(mapLayerGroup);
+
+  // 3. Green safe delivery corridor polyline with route name & ETA
+  const routeName = selected.corridor_name || "Safe Delivery Corridor";
+  const etaMins = route.eta_minutes || selected.eta_minutes || "--";
+  const routeLine = L.polyline([depotCoords, disasterCoords], {
+    color: "#059669",
+    weight: 5,
+    opacity: 0.9,
+    dashArray: selected.transport_mode === "AIR" ? "10 8" : null,
+  }).addTo(mapLayerGroup);
+
+  routeLine.bindTooltip(`${routeName} • ETA ${etaMins} mins`, {
+    permanent: true,
+    direction: "center",
+    className: "route-map-tooltip",
+  });
+  routeLine.bindPopup(
+    `<strong>Safe Route: ${escapeHtml(routeName)}</strong><br/>` +
+      `Mode: ${escapeHtml(selected.transport_mode || "ROAD")} • ETA: ${escapeHtml(etaMins)} mins<br/>` +
+      `Safety Score: ${escapeHtml(route.safety_score ?? "--")}/100`
+  );
+
+  const bounds = L.latLngBounds([depotCoords, disasterCoords]);
+  disasterMap.fitBounds(bounds, { padding: [55, 55], maxZoom: 12 });
+
+  const caption = document.getElementById("mapStatusCaption");
+  const modeBadge = document.getElementById("mapModeBadge");
+  if (caption) {
+    caption.textContent = `Showing ${depotName} → ${hazardTitle} (${etaMins} mins via ${routeName}).`;
+  }
+  if (modeBadge) {
+    modeBadge.textContent = `${selected.transport_mode || "SAFE"} CORRIDOR`;
+  }
 }
 
 function renderInitialAgentCards(activeId = null, completedSteps = {}) {
@@ -574,6 +711,7 @@ async function runSwarmStreaming(requestPayload) {
             renderGoogleStatus(payload.google_services);
             renderApprovalLog(payload.approval_log || []);
             renderExecutiveSummary(payload);
+            renderDisasterMap(payload);
             runMeta.textContent = `Completed plan ${payload.dispatch_order.dispatch_id} for ${requestPayload.zone_name}.`;
             setSwarmPill("Dispatched", "done");
             await fetchRecentDispatches();
@@ -713,6 +851,7 @@ async function fetchRecentDispatches() {
 
 async function bootstrapDashboard() {
   renderInitialAgentCards();
+  initDisasterMap();
 
   const toggleBtn = document.getElementById("toggleCustomFormBtn");
   const customContainer = document.getElementById("customEmergencyContainer");

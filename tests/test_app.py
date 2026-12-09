@@ -269,3 +269,29 @@ def test_cors_and_vercel_render_frontend_config() -> None:
         "Dispatch Status",
     ):
         assert box_heading in html
+
+
+def test_leaflet_map_assets_legend_and_depot_coordinates() -> None:
+    """Verify Leaflet CDN, map container, legend, and backend depot coordinates."""
+    client = TestClient(app)
+
+    html = client.get("/").text
+    assert "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" in html
+    assert "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" in html
+    assert 'id="disasterMap"' in html
+    assert "Red = Disaster Zone" in html
+    assert "Blue = Relief Depot" in html
+    assert "Green = Safe Delivery Route" in html
+
+    js = client.get("/static/app.js").text
+    assert "initDisasterMap" in js
+    assert "renderDisasterMap" in js
+    assert "17.6868, 83.2185" in js
+    assert "12.9716, 77.5946" in js
+    assert "11.6854, 76.132" in js
+
+    run = client.post("/api/dispatch/preset/cyclone-vizag")
+    assert run.status_code == 200
+    body = run.json()
+    assert body["supply_report"]["primary_warehouse_coordinates"]["lat"] > 0
+    assert body["route_report"]["selected_corridor"]["origin_coordinates"]["lon"] > 0

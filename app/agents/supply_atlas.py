@@ -293,6 +293,7 @@ class SupplyAtlasAgent(BaseAgent):
             selected_hub_ids=selected_hub_ids,
             primary_warehouse_id=primary_wh.warehouse_id,
             primary_warehouse_name=primary_wh.name,
+            primary_warehouse_coordinates=primary_wh.coordinates,
             allocations=allocations,
             assigned_vehicles=assigned_vehicles,
             total_requested_weight_kg=round(total_requested_weight, 1),

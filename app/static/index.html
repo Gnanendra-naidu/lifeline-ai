@@ -9,6 +9,10 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700' font-size='28'%3ELL%3C/text%3E%3C/svg%3E"
   />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -287,6 +291,25 @@
         </div>
       </div>
 
+      <!-- Interactive OpenStreetMap Disaster & Safe Route Map -->
+      <div class="map-card" aria-label="Interactive Disaster and Relief Route Map">
+        <div class="map-card-header">
+          <div>
+            <h3>Live Disaster &amp; Relief Route Map</h3>
+            <p class="map-caption" id="mapStatusCaption">Interactive OpenStreetMap view — select an emergency in Step 1 to plot the impact zone and safe corridor.</p>
+          </div>
+          <span class="badge badge-info" id="mapModeBadge">OpenStreetMap</span>
+        </div>
+        <div class="map-stage">
+          <div id="disasterMap" class="disaster-map" role="region" aria-label="Disaster zone, relief depot, and safe delivery route map"></div>
+          <div class="map-legend" aria-label="Map Legend">
+            <span class="legend-item"><span class="legend-dot dot-red"></span>Red = Disaster Zone</span>
+            <span class="legend-item"><span class="legend-dot dot-blue"></span>Blue = Relief Depot</span>
+            <span class="legend-item"><span class="legend-line line-green"></span>Green = Safe Delivery Route</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Collapsible Technical AI Agent Logs Accordion -->
       <details class="technical-accordion" id="technicalLogsAccordion">
         <summary class="accordion-trigger">
@@ -442,6 +465,7 @@
     </section>
   </main>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const API_BASE_URL = window.location.hostname.includes("vercel.app")
       ? "https://lifeline-ai-api.onrender.com"

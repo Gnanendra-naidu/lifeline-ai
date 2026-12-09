@@ -231,6 +231,7 @@ class RouteNavigatorAgent(BaseAgent):
             corridor_name=template.corridor_name,
             origin_warehouse_id=origin_wh.warehouse_id,
             origin_name=origin_wh.name,
+            origin_coordinates=origin_wh.coordinates,
             transport_mode=template.transport_mode,
             distance_km=distance_km,
             eta_minutes=eta_minutes,
