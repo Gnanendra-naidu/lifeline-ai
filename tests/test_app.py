@@ -343,13 +343,13 @@ def test_vercel_rewrites_satellite_layers_and_day_night_mode() -> None:
     assert 'id="themeToggleSidebar"' in html
     assert 'data-map-layer="street"' in html
     assert 'data-map-layer="satellite"' in html
-    assert 'data-map-layer="night"' in html
+    assert 'data-map-layer="night"' not in html
     assert "https://lifeline-ai-api.onrender.com" in html
 
     js = client.get("/static/app.js").text
     assert "World_Imagery/MapServer/tile" in js
     assert "World_Boundaries_and_Places/MapServer/tile" in js
-    assert "basemaps.cartocdn.com/dark_all" in js
+    assert "basemaps.cartocdn.com/dark_all" not in js
     assert "lifeline_theme" in js
     assert "DEFAULT_PRESETS" in js
     assert "Promise.allSettled" in js

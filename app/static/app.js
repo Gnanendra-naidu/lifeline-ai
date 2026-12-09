@@ -266,14 +266,6 @@ function setMapLayer(layerKey) {
         maxZoom: 18,
       }
     ).addTo(disasterMap);
-  } else if (layerKey === "night") {
-    baseTileLayer = L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
-        maxZoom: 19,
-      }
-    ).addTo(disasterMap);
   } else {
     baseTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
@@ -282,7 +274,7 @@ function setMapLayer(layerKey) {
   }
 }
 
-function applyTheme(theme, syncMap = true) {
+function applyTheme(theme) {
   currentTheme = theme === "night" ? "night" : "day";
   document.body.dataset.theme = currentTheme;
 
@@ -305,10 +297,6 @@ function applyTheme(theme, syncMap = true) {
     const span = sidebarBtn.querySelector(".nav-label");
     if (span) span.textContent = label;
     sidebarBtn.setAttribute("aria-pressed", String(isNight));
-  }
-
-  if (syncMap && activeMapLayer !== "satellite") {
-    setMapLayer(isNight ? "night" : "street");
   }
 }
 
@@ -562,7 +550,7 @@ function initDisasterMap() {
     scrollWheelZoom: false,
   });
 
-  setMapLayer(currentTheme === "night" ? "night" : "street");
+  setMapLayer("street");
   mapLayerGroup = L.layerGroup().addTo(disasterMap);
 
   // Plot default Visakhapatnam overview immediately before API calls finish
@@ -1256,14 +1244,14 @@ async function bootstrapDashboard() {
   } catch {
     savedTheme = "day";
   }
-  applyTheme(savedTheme, false);
+  applyTheme(savedTheme);
 
   renderInitialAgentCards();
   renderPresets(presetsCache);
   initDisasterMap();
   renderSafetyChecklist("Earthquake");
 
-  // Map tile layer pills (Street / Satellite / Night Map)
+  // Map tile layer pills (Street / Satellite)
   document.querySelectorAll(".map-layer-pill[data-map-layer]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const layer = btn.getAttribute("data-map-layer");
@@ -1272,7 +1260,7 @@ async function bootstrapDashboard() {
   });
 
   // Day / Night Mode toggle buttons in topbar & sidebar
-  const toggleTheme = () => applyTheme(currentTheme === "night" ? "day" : "night", true);
+  const toggleTheme = () => applyTheme(currentTheme === "night" ? "day" : "night");
   const themeHeaderBtn = document.getElementById("themeToggleHeader");
   const themeSidebarBtn = document.getElementById("themeToggleSidebar");
   if (themeHeaderBtn) themeHeaderBtn.addEventListener("click", toggleTheme);
